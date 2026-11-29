@@ -1,6 +1,7 @@
 package com.webyildirim.payment;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -19,4 +20,15 @@ class ArchitectureTest {
             .that().resideInAPackage("..payment.domain..")
             .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "..payment.domain..")
             .because("the domain must not know about frameworks, databases or HTTP");
+
+    @ArchTest
+    static final ArchRule application_does_not_know_the_adapters = noClasses()
+            .that().resideInAPackage("..payment.application..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..payment.adapter..",
+                    "io.quarkus..",
+                    "org.hibernate..",
+                    "jakarta.persistence..",
+                    "jakarta.ws.rs..")
+            .because("use cases talk to the outside world only through their ports");
 }
