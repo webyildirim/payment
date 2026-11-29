@@ -4,7 +4,8 @@ import com.webyildirim.payment.domain.PaymentStatus;
 
 /** A kind of provider call the outbox can carry. */
 public enum Operation {
-    CHARGE(PaymentStatus.PENDING);
+    CHARGE(PaymentStatus.PENDING),
+    REFUND(PaymentStatus.REFUND_PENDING);
 
     private final PaymentStatus waitingStatus;
 

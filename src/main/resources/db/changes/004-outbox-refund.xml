@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A new changeset, not an edit of 003: 003 may already have run somewhere. -->
+    <changeSet id="004-outbox-refund" author="mustafa">
+        <comment>The outbox can carry refunds as well as charges.</comment>
+        <sql>
+            ALTER TABLE payment_outbox DROP CONSTRAINT payment_outbox_operation_known;
+            ALTER TABLE payment_outbox ADD CONSTRAINT payment_outbox_operation_known CHECK (operation IN ('CHARGE', 'REFUND'));
+        </sql>
+        <rollback>
+            ALTER TABLE payment_outbox DROP CONSTRAINT payment_outbox_operation_known;
+            ALTER TABLE payment_outbox ADD CONSTRAINT payment_outbox_operation_known CHECK (operation IN ('CHARGE'));
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

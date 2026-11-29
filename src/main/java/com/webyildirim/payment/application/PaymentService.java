@@ -5,6 +5,7 @@ import com.webyildirim.payment.application.port.PaymentRepository;
 import com.webyildirim.payment.application.port.PaymentRepository.KeyedPayment;
 import com.webyildirim.payment.domain.Payment;
 import com.webyildirim.payment.domain.PaymentId;
+import com.webyildirim.payment.domain.PaymentStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
@@ -49,6 +50,28 @@ public class PaymentService {
                 .orElseThrow(() -> new IllegalStateException("Key " + key.value() + " was taken but cannot be read"));
         return replay(key, winner, fingerprint);
     }
+
+    /**
+     * Asks for a full refund of a succeeded payment. Like a charge, the provider call goes through the outbox.
+     * Asking again while the refund is under way, or after it is done, changes nothing and returns the
+     * payment as it is, so a client can retry safely without a key.
+     *
+     * @throws com.webyildirim.payment.domain.IllegalTransitionException if the payment was never charged
+     */
+    @Transactional
+    public RefundResult requestRefund(PaymentId id) {
+        Payment payment = payments.findById(id).orElseThrow(() -> new PaymentNotFoundException(id));
+        if (payment.status() == PaymentStatus.REFUND_PENDING || payment.status() == PaymentStatus.REFUNDED) {
+            return new RefundResult(payment, false);
+        }
+        payment.requestRefund(clock.instant());
+        payments.update(payment);
+        outbox.enqueue(payment.id(), Operation.REFUND, payment.updatedAt());
+        return new RefundResult(payment, true);
+    }
+
+    /** @param requested false when a refund was already under way or done and nothing new was queued. */
+    public record RefundResult(Payment payment, boolean requested) {}
 
     @Transactional
     public Payment get(PaymentId id) {

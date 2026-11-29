@@ -4,6 +4,7 @@ import com.webyildirim.payment.application.port.OutboxRepository.Task;
 import com.webyildirim.payment.application.port.PaymentProvider;
 import com.webyildirim.payment.application.port.PaymentProvider.ChargeRequest;
 import com.webyildirim.payment.application.port.PaymentProvider.Outcome;
+import com.webyildirim.payment.application.port.PaymentProvider.RefundRequest;
 import com.webyildirim.payment.application.port.ProviderUnavailableException;
 import com.webyildirim.payment.domain.Payment;
 import io.micrometer.core.instrument.Counter;
@@ -78,6 +79,7 @@ public class OutboxRelay {
     private Outcome call(Task task, Payment payment) {
         return switch (task.operation()) {
             case CHARGE -> provider.charge(new ChargeRequest(payment.id(), payment.amount(), payment.paymentMethodToken()));
+            case REFUND -> provider.refund(new RefundRequest(payment.id(), payment.amount(), payment.providerReference()));
         };
     }
 
