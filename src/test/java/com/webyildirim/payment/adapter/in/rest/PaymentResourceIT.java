@@ -17,7 +17,7 @@ class PaymentResourceIT {
 
     @Test
     void create_returns_201_with_a_location_and_the_payment() {
-        var response = given().contentType(ContentType.JSON)
+        var response = given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                 .body("""
                         {"amount": "25.5", "currency": "EUR", "paymentMethodToken": "tok_visa"}
                         """)
@@ -55,7 +55,7 @@ class PaymentResourceIT {
 
     @Test
     void missing_fields_are_listed_one_by_one() {
-        given().contentType(ContentType.JSON).body("{\"amount\": \"10\"}")
+        given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString()).body("{\"amount\": \"10\"}")
                 .when().post("/payments")
                 .then().statusCode(400)
                 .contentType(PROBLEM)
@@ -65,7 +65,7 @@ class PaymentResourceIT {
 
     @Test
     void too_many_decimals_for_the_currency_is_a_422() {
-        given().contentType(ContentType.JSON)
+        given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                 .body("""
                         {"amount": "10.5", "currency": "JPY", "paymentMethodToken": "tok"}
                         """)
@@ -77,7 +77,7 @@ class PaymentResourceIT {
 
     @Test
     void an_unknown_currency_is_a_422_not_a_500() {
-        given().contentType(ContentType.JSON)
+        given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                 .body("""
                         {"amount": "10", "currency": "ZZZ", "paymentMethodToken": "tok"}
                         """)
@@ -88,7 +88,7 @@ class PaymentResourceIT {
 
     @Test
     void a_negative_amount_is_a_422() {
-        given().contentType(ContentType.JSON)
+        given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                 .body("""
                         {"amount": "-3", "currency": "EUR", "paymentMethodToken": "tok"}
                         """)
@@ -98,7 +98,7 @@ class PaymentResourceIT {
 
     @Test
     void broken_json_is_a_400_problem_without_parser_details() {
-        given().contentType(ContentType.JSON).body("{\"amount\": ")
+        given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString()).body("{\"amount\": ")
                 .when().post("/payments")
                 .then().statusCode(400)
                 .contentType(PROBLEM)

@@ -1,6 +1,9 @@
 package com.webyildirim.payment.adapter.in.rest;
 
 import com.webyildirim.payment.application.CreatePaymentCommand;
+import com.webyildirim.payment.application.CreatePaymentResult;
+import com.webyildirim.payment.application.IdempotencyKey;
+import com.webyildirim.payment.application.InvalidIdempotencyKeyException;
 import com.webyildirim.payment.application.PaymentService;
 import com.webyildirim.payment.domain.Money;
 import com.webyildirim.payment.domain.Payment;
@@ -9,6 +12,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -29,13 +33,26 @@ public class PaymentResource {
         this.service = service;
     }
 
+    /**
+     * Creates a payment. The Idempotency-Key header is required: a retry with the same key and the same
+     * body returns the original payment with 200 instead of creating a second one.
+     */
     @POST
-    public Response create(@Valid @NotNull CreatePaymentRequest request) {
+    public Response create(@HeaderParam("Idempotency-Key") String idempotencyKey,
+                           @Valid @NotNull CreatePaymentRequest request) {
+        if (idempotencyKey == null) {
+            throw new InvalidIdempotencyKeyException("The Idempotency-Key header is required on POST /payments");
+        }
+        IdempotencyKey key = new IdempotencyKey(idempotencyKey);
         Money amount = Money.of(request.amount(), request.currency());
-        Payment payment = service.create(new CreatePaymentCommand(amount, request.paymentMethodToken()));
-        return Response.created(URI.create("/payments/" + payment.id()))
-                .entity(PaymentResponse.from(payment))
-                .build();
+
+        CreatePaymentResult result = service.create(key, new CreatePaymentCommand(amount, request.paymentMethodToken()));
+
+        Payment payment = result.payment();
+        Response.ResponseBuilder response = result.replayed()
+                ? Response.ok().header("Idempotent-Replayed", "true")
+                : Response.created(URI.create("/payments/" + payment.id()));
+        return response.entity(PaymentResponse.from(payment)).build();
     }
 
     @GET

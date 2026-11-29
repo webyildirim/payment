@@ -1,5 +1,7 @@
 package com.webyildirim.payment.adapter.in.rest;
 
+import com.webyildirim.payment.application.IdempotencyKeyReusedException;
+import com.webyildirim.payment.application.InvalidIdempotencyKeyException;
 import com.webyildirim.payment.application.PaymentNotFoundException;
 import com.webyildirim.payment.domain.IllegalTransitionException;
 import com.webyildirim.payment.domain.InvalidPaymentException;
@@ -33,6 +35,18 @@ class ProblemMappers {
     Response invalidPayment(InvalidPaymentException e) {
         return Problem.of("invalid-payment", "The payment is not valid", UNPROCESSABLE_CONTENT, e.getMessage())
                 .toResponse();
+    }
+
+    @ServerExceptionMapper
+    Response invalidIdempotencyKey(InvalidIdempotencyKeyException e) {
+        return Problem.of("idempotency-key-invalid", "Idempotency-Key missing or malformed", 400, e.getMessage())
+                .toResponse();
+    }
+
+    @ServerExceptionMapper
+    Response idempotencyKeyReused(IdempotencyKeyReusedException e) {
+        return Problem.of("idempotency-key-reused", "Idempotency-Key reused with a different request",
+                UNPROCESSABLE_CONTENT, e.getMessage()).toResponse();
     }
 
     @ServerExceptionMapper

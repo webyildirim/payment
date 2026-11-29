@@ -3,6 +3,7 @@ package com.webyildirim.payment.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.webyildirim.payment.application.IdempotencyKey;
 import com.webyildirim.payment.application.port.PaymentRepository;
 import com.webyildirim.payment.domain.Money;
 import com.webyildirim.payment.domain.Payment;
@@ -30,7 +31,7 @@ class PostgresPaymentRepositoryIT {
     @Test
     void a_saved_payment_comes_back_the_same() {
         Payment payment = Payment.create(PaymentId.newId(), Money.of("1234.56", "EUR"), "tok_visa", T0);
-        QuarkusTransaction.requiringNew().run(() -> repository.save(payment));
+        QuarkusTransaction.requiringNew().run(() -> repository.addIfKeyIsNew(payment, new IdempotencyKey(java.util.UUID.randomUUID().toString()), "fp"));
 
         Payment loaded = QuarkusTransaction.requiringNew().call(() -> repository.findById(payment.id())).orElseThrow();
 
@@ -44,17 +45,65 @@ class PostgresPaymentRepositoryIT {
     @Test
     void a_status_change_is_stored() {
         Payment payment = Payment.create(PaymentId.newId(), Money.of("5", "JPY"), "tok", T0);
-        QuarkusTransaction.requiringNew().run(() -> repository.save(payment));
+        QuarkusTransaction.requiringNew().run(() -> repository.addIfKeyIsNew(payment, new IdempotencyKey(java.util.UUID.randomUUID().toString()), "fp"));
 
         QuarkusTransaction.requiringNew().run(() -> {
             Payment p = repository.findById(payment.id()).orElseThrow();
             p.markDeclined("insufficient_funds", T0.plusSeconds(1));
-            repository.save(p);
+            repository.update(p);
         });
 
         Payment loaded = QuarkusTransaction.requiringNew().call(() -> repository.findById(payment.id())).orElseThrow();
         assertThat(loaded.status()).isEqualTo(PaymentStatus.DECLINED);
         assertThat(loaded.failureReason()).isEqualTo("insufficient_funds");
+    }
+
+    @Test
+    void a_second_payment_with_a_taken_key_is_not_stored() {
+        IdempotencyKey key = new IdempotencyKey("key-" + java.util.UUID.randomUUID());
+        Payment first = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
+        Payment second = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
+
+        boolean firstStored = QuarkusTransaction.requiringNew().call(() -> repository.addIfKeyIsNew(first, key, "fp"));
+        boolean secondStored = QuarkusTransaction.requiringNew().call(() -> repository.addIfKeyIsNew(second, key, "fp"));
+
+        assertThat(firstStored).isTrue();
+        assertThat(secondStored).isFalse();
+        assertThat(QuarkusTransaction.requiringNew().call(() -> repository.findById(second.id()))).isEmpty();
+        assertThat(QuarkusTransaction.requiringNew().call(() -> repository.findByIdempotencyKey(key)))
+                .get().extracting(k -> k.payment().id()).isEqualTo(first.id());
+    }
+
+    /**
+     * The real race, made deterministic: the first transaction has inserted the key but not committed.
+     * The second insert must wait for it, then report that the key is taken. Not throw, not insert.
+     */
+    @Test
+    void a_concurrent_insert_with_the_same_key_waits_for_the_first_and_then_loses() throws Exception {
+        IdempotencyKey key = new IdempotencyKey("race-" + java.util.UUID.randomUUID());
+        Payment first = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
+        Payment second = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
+        var firstInserted = new java.util.concurrent.CountDownLatch(1);
+        var commitFirst = new java.util.concurrent.CountDownLatch(1);
+
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var firstTx = pool.submit(() -> QuarkusTransaction.requiringNew().call(() -> {
+                boolean stored = repository.addIfKeyIsNew(first, key, "fp");
+                firstInserted.countDown();
+                commitFirst.await();
+                return stored;
+            }));
+            firstInserted.await();
+            var secondTx = pool.submit(() -> QuarkusTransaction.requiringNew().call(
+                    () -> repository.addIfKeyIsNew(second, key, "fp")));
+
+            Thread.sleep(300);
+            assertThat(secondTx).as("second insert should be waiting on the first one's lock").isNotDone();
+            commitFirst.countDown();
+
+            assertThat(firstTx.get()).isTrue();
+            assertThat(secondTx.get()).isFalse();
+        }
     }
 
     @Test
