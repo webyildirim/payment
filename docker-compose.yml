@@ -1,0 +1,27 @@
+# Local run only. The credentials below are throwaway values for a database that lives
+# and dies with this compose project. Production reads DB_URL, DB_USER and DB_PASSWORD
+# from its own secret store.
+services:
+  postgres:
+    image: postgres:16.11-alpine
+    environment:
+      POSTGRES_DB: payment
+      POSTGRES_USER: payment
+      POSTGRES_PASSWORD: local-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment -d payment"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  app:
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/payment
+      DB_USER: payment
+      DB_PASSWORD: local-only
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
