@@ -12,7 +12,7 @@ In the 2024 version, services, entities, API models and the provider client all 
 Four kinds of packages under `com.webyildirim.payment`:
 
 - `domain`: the payment, money and the status rules. Plain Java. It imports nothing outside `java.*`.
-- `application`: the use cases, and the ports (interfaces) they need from the outside world, such as `PaymentRepository` and `PaymentProvider`. It may use the Jakarta annotations for injection and transactions, because those are standard APIs and not a framework choice. It does not import Quarkus, Hibernate, JAX-RS or JPA.
+- `application`: the use cases, and the ports (interfaces) they need from the outside world, such as `PaymentRepository` and `PaymentProvider`. It may use the Jakarta annotations for injection and transactions, because those are standard APIs and not a framework choice. It does not import Quarkus, Hibernate, JAX-RS or JPA. Micrometer is allowed for metrics, the same way a logging facade would be: it is a vendor neutral API, and wrapping it in a port of my own would add code without adding a choice.
 - `adapter.in.*`: things that call the application. The REST resource, the scheduler.
 - `adapter.out.*`: things the application calls through a port. Postgres, the payment provider.
 

@@ -15,7 +15,7 @@ import java.util.Set;
  *
  * There is no FAILED state on purpose. If the provider cannot be reached, we do not know whether the
  * customer was charged, so the payment stays PENDING and the call is retried with the same
- * idempotency reference. See ADR-0005.
+ * idempotency reference. See ADR-0006.
  */
 public enum PaymentStatus {
     PENDING,
