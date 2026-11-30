@@ -96,6 +96,14 @@ The outbox poller (see "How it is built") has defaults that suit a single replic
 | `payment.relay.max-retry-delay` | `5m` | The cap for that doubling. |
 | `payment.relay.max-attempts` | `10` | After this many attempts without an answer the row is marked dead, the payment stays `PENDING`, and `payment.outbox.dead` goes up. |
 
+A job removes finished outbox rows once they are old enough (ADR-0009). Rows that were given up on are never removed.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `payment.cleanup.interval` | `1h` | How often the cleanup runs. |
+| `payment.cleanup.outbox-retention` | `30d` | How long a finished outbox row is kept. |
+| `payment.cleanup.batch-size` | `1000` | How many rows one delete removes. `payment.outbox.cleaned` counts them. |
+
 The HTTP port is 8080 (`quarkus.http.port`).
 
 ## How it is built
@@ -138,6 +146,7 @@ Each one is a short ADR with the date and the reason, including what I gave up.
 6. [Provider calls go through a transactional outbox](docs/adr/0006-provider-calls-through-a-transactional-outbox.md)
 7. [An external reference on the payment, and a lookup by it](docs/adr/0007-external-reference-and-lookup.md)
 8. [List payments by creation time](docs/adr/0008-list-by-creation-time.md)
+9. [Cleanup of finished outbox rows](docs/adr/0009-cleanup-of-finished-outbox-rows.md)
 
 I also ran every query through `EXPLAIN ANALYZE` on a million rows: [the query review](docs/query-review.md).
 
@@ -160,7 +169,7 @@ It is a reference, not a product. On purpose, it does not have:
 - Partial refunds, captures separate from authorisation, or currency conversion.
 - Reconciliation. A payment whose outbox row died after ten attempts stays `PENDING` until someone checks with the provider. There is a metric for it, not a job.
 - Webhooks to the merchant. The client polls.
-- Expiry of idempotency keys, or cleanup of finished outbox rows.
+- Expiry of idempotency keys. They live as long as the payment, on purpose ([ADR-0009](docs/adr/0009-cleanup-of-finished-outbox-rows.md)).
 
 ## How I work
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="007-outbox-done-index" author="mustafa">
+        <comment>
+            The cleanup deletes finished tasks oldest first. Without this index every batch would scan the
+            whole table to find them. Only DONE rows are indexed, like the poller's index covers only PENDING ones.
+            See ADR-0009.
+        </comment>
+        <sql>
+            CREATE INDEX payment_outbox_done_idx ON payment_outbox (finished_at) WHERE status = 'DONE';
+        </sql>
+        <rollback>
+            DROP INDEX payment_outbox_done_idx;
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
