@@ -32,13 +32,42 @@ relay:
   maxRetryDelay: 5m
   maxAttempts: 10
 
+# Outbox cleanup (ADR-0009). The defaults equal src/main/resources/application.properties.
+cleanup:
+  interval: 1h
+  outboxRetention: 30d
+  batchSize: 1000
+
+# The value of a payment in a default currency, for reporting (ADR-0010). The service reads the European Central
+# Bank's daily file, so the pods need outbound HTTPS to www.ecb.europa.eu. Without it payments are still created,
+# just without a conversion. source "sandbox" uses fixed made-up rates: for tests, never for a deployment.
+fx:
+  defaultCurrency: EUR
+  source: ecb
+  ecbUrl: ""        # empty: the service's default
+  refreshInterval: 6h
+  maxAge: 4d
+
+# The service validates OIDC bearer tokens and never issues them (ADR-0011). It does not start without
+# an issuer and an audience, so both are required.
+oidc:
+  issuerUrl: ""     # required, for example https://login.example.com/realms/payments
+  audience: ""      # required: the audience your identity provider puts in tokens meant for this service
+  # Where the token keeps its roles: roles (Azure, Entra), realm_access/roles (Keycloak), groups (Okta).
+  rolesClaim: roles
+  # The names of the three permissions. Set them to the groups your identity provider already has.
+  roles:
+    read: payments:read
+    create: payments:write
+    refund: payments:refund
+
 service:
   type: ClusterIP
   port: 80
   targetPort: 8080
 
-# The service has no authentication (ADR-0002). Keep this off unless a gateway that handles
-# identity sits in front of it.
+# Off by default. The service checks tokens (ADR-0011), but TLS, rate limits and blocking addresses are
+# the job of whatever sits in front of it, and the chart creates no TLS secrets.
 ingress:
   enabled: false
   className: ""

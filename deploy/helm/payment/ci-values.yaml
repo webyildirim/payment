@@ -3,6 +3,9 @@ image:
   repository: registry.example.com/payment
 database:
   existingSecret: payment-db
+oidc:
+  issuerUrl: https://login.example.com/realms/payments
+  audience: payment-api
 ingress:
   enabled: true
 autoscaling:
