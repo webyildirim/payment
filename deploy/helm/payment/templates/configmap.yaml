@@ -11,3 +11,17 @@ data:
   PAYMENT_RELAY_FIRST_RETRY_DELAY: {{ .Values.relay.firstRetryDelay | quote }}
   PAYMENT_RELAY_MAX_RETRY_DELAY: {{ .Values.relay.maxRetryDelay | quote }}
   PAYMENT_RELAY_MAX_ATTEMPTS: {{ .Values.relay.maxAttempts | quote }}
+  PAYMENT_CLEANUP_INTERVAL: {{ .Values.cleanup.interval | quote }}
+  PAYMENT_CLEANUP_OUTBOX_RETENTION: {{ .Values.cleanup.outboxRetention | quote }}
+  PAYMENT_CLEANUP_BATCH_SIZE: {{ .Values.cleanup.batchSize | quote }}
+  PAYMENT_FX_DEFAULT_CURRENCY: {{ .Values.fx.defaultCurrency | quote }}
+  PAYMENT_FX_SOURCE: {{ .Values.fx.source | quote }}
+  PAYMENT_FX_REFRESH_INTERVAL: {{ .Values.fx.refreshInterval | quote }}
+  PAYMENT_FX_MAX_AGE: {{ .Values.fx.maxAge | quote }}
+  {{- with .Values.fx.ecbUrl }}
+  PAYMENT_FX_ECB_URL: {{ . | quote }}
+  {{- end }}
+  PAYMENT_SECURITY_ROLES_CLAIM: {{ .Values.oidc.rolesClaim | quote }}
+  PAYMENT_SECURITY_ROLE_READ: {{ .Values.oidc.roles.read | quote }}
+  PAYMENT_SECURITY_ROLE_CREATE: {{ .Values.oidc.roles.create | quote }}
+  PAYMENT_SECURITY_ROLE_REFUND: {{ .Values.oidc.roles.refund | quote }}

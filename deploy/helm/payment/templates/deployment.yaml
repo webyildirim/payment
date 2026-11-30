@@ -1,5 +1,7 @@
 {{- $secret := required "database.existingSecret is required: name a Secret holding the database URL, user and password (see the chart README)" .Values.database.existingSecret -}}
 {{- $repo := required "image.repository is required: there is no published image, build one from the Dockerfile and set its repository" .Values.image.repository -}}
+{{- $issuer := required "oidc.issuerUrl is required: the service refuses to start without an OIDC issuer (ADR-0011)" .Values.oidc.issuerUrl -}}
+{{- $audience := required "oidc.audience is required: the service refuses to start without an audience (ADR-0011)" .Values.oidc.audience -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -69,6 +71,10 @@ spec:
                 secretKeyRef:
                   name: {{ $secret }}
                   key: {{ .Values.database.passwordKey }}
+            - name: OIDC_ISSUER_URL
+              value: {{ $issuer | quote }}
+            - name: OIDC_AUDIENCE
+              value: {{ $audience | quote }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
