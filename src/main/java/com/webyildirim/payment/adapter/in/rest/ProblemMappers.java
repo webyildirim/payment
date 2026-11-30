@@ -1,6 +1,7 @@
 package com.webyildirim.payment.adapter.in.rest;
 
 import com.webyildirim.payment.application.IdempotencyKeyReusedException;
+import com.webyildirim.payment.application.InvalidSearchException;
 import com.webyildirim.payment.application.InvalidIdempotencyKeyException;
 import com.webyildirim.payment.application.PaymentNotFoundException;
 import com.webyildirim.payment.domain.IllegalTransitionException;
@@ -63,6 +64,13 @@ class ProblemMappers {
                 .toList();
         return new Problem("urn:problem:validation", "The request is not valid", 400,
                 "One or more fields are missing or malformed", errors).toResponse();
+    }
+
+    @ServerExceptionMapper
+    Response invalidSearch(InvalidSearchException e) {
+        return new Problem("urn:problem:validation", "The request is not valid", 400,
+                "One or more fields are missing or malformed", List.of(new Problem.FieldError(e.field(), e.getMessage())))
+                .toResponse();
     }
 
     @ServerExceptionMapper

@@ -155,11 +155,11 @@ class PaymentResourceIT {
     }
 
     @Test
-    void the_list_needs_a_reference_and_sane_paging() {
+    void the_list_needs_a_filter_and_sane_paging() {
         given().when().get("/payments")
                 .then().statusCode(400).contentType(PROBLEM)
                 .body("type", equalTo("urn:problem:validation"))
-                .body("errors.field", org.hamcrest.Matchers.hasItem("externalReference"));
+                .body("errors.field", org.hamcrest.Matchers.hasItem("filter"));
         given().queryParam("externalReference", "ORD-1").queryParam("size", 0).when().get("/payments")
                 .then().statusCode(400).body("errors.field", org.hamcrest.Matchers.hasItem("size"));
         given().queryParam("externalReference", "ORD-1").queryParam("size", 101).when().get("/payments")
@@ -188,5 +188,35 @@ class PaymentResourceIT {
         given().contentType(ContentType.JSON).header("Idempotency-Key", key).body(body.formatted("ORD-B"))
                 .when().post("/payments")
                 .then().statusCode(422).body("type", equalTo("urn:problem:idempotency-key-reused"));
+    }
+
+    @Test
+    void payments_can_be_listed_by_creation_time() {
+        String ref = "ORD-" + java.util.UUID.randomUUID();
+        String id = newPaymentWithReference(ref);
+        java.time.Instant now = java.time.Instant.now();
+
+        given().queryParam("createdFrom", now.minusSeconds(3600).toString()).queryParam("createdTo", now.plusSeconds(3600).toString())
+                .queryParam("size", 100)
+                .when().get("/payments")
+                .then().statusCode(200)
+                .body("items.id", org.hamcrest.Matchers.hasItem(id));
+        given().queryParam("createdFrom", now.minusSeconds(3600).toString()).queryParam("externalReference", ref)
+                .when().get("/payments")
+                .then().statusCode(200).body("items.size()", equalTo(1));
+        given().queryParam("createdFrom", now.plusSeconds(3600).toString())
+                .when().get("/payments")
+                .then().statusCode(200).body("items.size()", equalTo(0));
+    }
+
+    @Test
+    void a_bad_time_or_an_empty_range_is_a_400_naming_the_field() {
+        given().queryParam("createdFrom", "yesterday").when().get("/payments")
+                .then().statusCode(400).contentType(PROBLEM)
+                .body("type", equalTo("urn:problem:validation"))
+                .body("errors.field", org.hamcrest.Matchers.hasItem("createdFrom"));
+        given().queryParam("createdFrom", "2026-11-30T12:00:00Z").queryParam("createdTo", "2026-11-30T12:00:00Z")
+                .when().get("/payments")
+                .then().statusCode(400).body("errors.field", org.hamcrest.Matchers.hasItem("createdTo"));
     }
 }

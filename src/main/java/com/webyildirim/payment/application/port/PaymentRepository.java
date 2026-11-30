@@ -1,6 +1,7 @@
 package com.webyildirim.payment.application.port;
 
 import com.webyildirim.payment.application.IdempotencyKey;
+import com.webyildirim.payment.application.PaymentFilter;
 import com.webyildirim.payment.domain.Payment;
 import com.webyildirim.payment.domain.PaymentId;
 import java.util.List;
@@ -25,12 +26,13 @@ public interface PaymentRepository {
     Optional<KeyedPayment> findByIdempotencyKey(IdempotencyKey key);
 
     /**
-     * The payments with this external reference, newest first (ties broken by id so that paging is stable).
+     * The payments that match every part of the filter that is set, newest first (ties broken by id so that
+     * paging is stable).
      *
      * @param offset how many rows to skip
      * @param limit the most rows to return
      */
-    List<Payment> findByExternalReference(String externalReference, int offset, int limit);
+    List<Payment> search(PaymentFilter filter, int offset, int limit);
 
     record KeyedPayment(Payment payment, String requestFingerprint) {}
 }

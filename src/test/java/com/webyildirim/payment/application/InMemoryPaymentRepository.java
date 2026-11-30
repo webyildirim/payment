@@ -46,10 +46,13 @@ public class InMemoryPaymentRepository implements PaymentRepository {
     }
 
     @Override
-    public synchronized List<Payment> findByExternalReference(String externalReference, int offset, int limit) {
-        // Same order as the real query: newest first, ties by id, so that paging is stable.
+    public synchronized List<Payment> search(PaymentFilter filter, int offset, int limit) {
+        // Same rules as the real query: every part that is set must match, from inclusive, to exclusive,
+        // newest first, ties by id, so that paging is stable.
         return byId.values().stream()
-                .filter(p -> externalReference.equals(p.externalReference()))
+                .filter(p -> filter.externalReference() == null || filter.externalReference().equals(p.externalReference()))
+                .filter(p -> filter.createdFrom() == null || !p.createdAt().isBefore(filter.createdFrom()))
+                .filter(p -> filter.createdTo() == null || p.createdAt().isBefore(filter.createdTo()))
                 .sorted(Comparator.comparing(Payment::createdAt).thenComparing(p -> p.id().value()).reversed())
                 .skip(offset).limit(limit).toList();
     }

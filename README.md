@@ -41,7 +41,11 @@ If you only kept your own order number, ask for the payments that carry it:
 curl 'localhost:8080/payments?externalReference=ORD-1001'
 ```
 
-You get the attempts for that order, newest first, in `items`, with `hasNext` telling you whether to ask for the next `page`.
+You get the attempts for that order, newest first, in `items`, with `hasNext` telling you whether to ask for the next `page`. To see what came in during a period, give a time range instead (or as well):
+
+```
+curl 'localhost:8080/payments?createdFrom=2026-11-30T00:00:00Z&createdTo=2026-12-01T00:00:00Z'
+```
 
 The sandbox provider reacts to the card token, the way provider test cards do: `tok_decline` is declined, `tok_flaky` fails once and then succeeds, `tok_unavailable` never answers, and `tok_refund_reject` can be charged but not refunded. Anything else is approved.
 
@@ -49,7 +53,7 @@ The sandbox provider reacts to the card token, the way provider test cards do: `
 |---|---|
 | `POST /payments` | Create a payment. Needs an `Idempotency-Key` header. Takes an optional `externalReference`, your own order number. |
 | `GET /payments/{id}` | Read a payment. |
-| `GET /payments?externalReference=…` | The payments for one order, newest first, with `page` and `size` (1 to 100). |
+| `GET /payments?externalReference=…&createdFrom=…&createdTo=…` | A list, newest first, with `page` and `size` (1 to 100). Give at least one filter; they combine. `createdFrom` is inclusive, `createdTo` exclusive. |
 | `POST /payments/{id}/refund` | Refund a succeeded payment in full. |
 | `GET /q/health` | Liveness and readiness, including the database. |
 | `GET /q/metrics` | Prometheus metrics. |
@@ -62,7 +66,7 @@ Switch on `type`, not on `title` or `detail`: the type is stable, the text is fo
 
 | `type` | Status | When |
 |---|---|---|
-| `urn:problem:validation` | 400 | A field is missing or malformed, in the body or in the query (for example `size` outside 1 to 100). The `errors` array names each field. |
+| `urn:problem:validation` | 400 | A field is missing or malformed, in the body or in the query: `size` outside 1 to 100, a time that is not ISO-8601, an empty time range, or a list asked for without any filter (field `filter`). The `errors` array names each field. |
 | `urn:problem:idempotency-key-invalid` | 400 | `Idempotency-Key` is missing, empty, longer than 100 characters, or not printable ASCII. |
 | `urn:problem:payment-not-found` | 404 | No payment with that id. |
 | `urn:problem:illegal-transition` | 409 | The payment is not in a state that allows this, for example refunding a payment that has not succeeded. |
@@ -133,6 +137,7 @@ Each one is a short ADR with the date and the reason, including what I gave up.
 5. [Idempotency keys live on the payment row](docs/adr/0005-idempotency-keys-on-the-payment-row.md)
 6. [Provider calls go through a transactional outbox](docs/adr/0006-provider-calls-through-a-transactional-outbox.md)
 7. [An external reference on the payment, and a lookup by it](docs/adr/0007-external-reference-and-lookup.md)
+8. [List payments by creation time](docs/adr/0008-list-by-creation-time.md)
 
 I also ran every query through `EXPLAIN ANALYZE` on a million rows: [the query review](docs/query-review.md).
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="006-created-at-index" author="mustafa">
+        <comment>
+            Lists by creation time ("what came in yesterday?") read the newest rows first. The index has the
+            same order as the query, so a page is a short walk down the index and no sort. See ADR-0008.
+        </comment>
+        <sql>
+            CREATE INDEX payment_created_at_idx ON payment (created_at DESC, id DESC);
+        </sql>
+        <rollback>
+            DROP INDEX payment_created_at_idx;
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

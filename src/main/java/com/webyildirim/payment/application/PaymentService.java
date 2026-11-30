@@ -75,13 +75,13 @@ public class PaymentService {
     public record RefundResult(Payment payment, boolean requested) {}
 
     /**
-     * One page of the payments that carry this external reference, newest first. A merchant uses it to find
-     * the attempts that belong to one order. Asks the repository for one row more than a page to learn
-     * whether another page exists without counting the whole result.
+     * One page of the payments that match the filter, newest first. A merchant uses it to find the attempts
+     * that belong to one order, or what was created in a period. Asks the repository for one row more than
+     * a page to learn whether another page exists without counting the whole result.
      */
     @Transactional
-    public PaymentPage findByExternalReference(String externalReference, int page, int size) {
-        List<Payment> rows = payments.findByExternalReference(externalReference, page * size, size + 1);
+    public PaymentPage search(PaymentFilter filter, int page, int size) {
+        List<Payment> rows = payments.search(filter, page * size, size + 1);
         boolean hasNext = rows.size() > size;
         return new PaymentPage(hasNext ? rows.subList(0, size) : rows, page, size, hasNext);
     }

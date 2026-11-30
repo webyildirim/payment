@@ -1,6 +1,7 @@
 package com.webyildirim.payment.adapter.out.persistence;
 
 import com.webyildirim.payment.application.IdempotencyKey;
+import com.webyildirim.payment.application.PaymentFilter;
 import com.webyildirim.payment.application.port.PaymentRepository;
 import com.webyildirim.payment.domain.Money;
 import com.webyildirim.payment.domain.Payment;
@@ -9,6 +10,9 @@ import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Currency;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -67,8 +71,23 @@ class PostgresPaymentRepository implements PaymentRepository, PanacheRepositoryB
     }
 
     @Override
-    public List<Payment> findByExternalReference(String externalReference, int offset, int limit) {
-        return find("externalReference = ?1 order by createdAt desc, id desc", externalReference)
+    public List<Payment> search(PaymentFilter filter, int offset, int limit) {
+        List<String> conditions = new ArrayList<>();
+        Map<String, Object> params = new HashMap<>();
+        if (filter.externalReference() != null) {
+            conditions.add("externalReference = :reference");
+            params.put("reference", filter.externalReference());
+        }
+        if (filter.createdFrom() != null) {
+            conditions.add("createdAt >= :from");
+            params.put("from", filter.createdFrom());
+        }
+        if (filter.createdTo() != null) {
+            conditions.add("createdAt < :to");
+            params.put("to", filter.createdTo());
+        }
+        String where = String.join(" and ", conditions);
+        return find(where + " order by createdAt desc, id desc", params)
                 .range(offset, offset + limit - 1)
                 .list().stream().map(PostgresPaymentRepository::toDomain).toList();
     }

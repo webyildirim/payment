@@ -11,4 +11,5 @@
     <include file="db/changes/003-payment-outbox.xml"/>
     <include file="db/changes/004-outbox-refund.xml"/>
     <include file="db/changes/005-external-reference.xml"/>
+    <include file="db/changes/006-created-at-index.xml"/>
 </databaseChangeLog>

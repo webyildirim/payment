@@ -4,6 +4,8 @@ import com.webyildirim.payment.application.CreatePaymentCommand;
 import com.webyildirim.payment.application.CreatePaymentResult;
 import com.webyildirim.payment.application.IdempotencyKey;
 import com.webyildirim.payment.application.InvalidIdempotencyKeyException;
+import com.webyildirim.payment.application.InvalidSearchException;
+import com.webyildirim.payment.application.PaymentFilter;
 import com.webyildirim.payment.application.PaymentService;
 import com.webyildirim.payment.domain.Money;
 import com.webyildirim.payment.domain.Payment;
@@ -11,8 +13,6 @@ import com.webyildirim.payment.domain.PaymentId;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.DefaultValue;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
@@ -26,6 +26,8 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
 @Path("/payments")
@@ -75,16 +77,31 @@ public class PaymentResource {
     }
 
     /**
-     * The payments that carry one external reference, newest first. The reference is required for now: it is
-     * the only filter there is. Paging is by {@code page} (zero based) and {@code size} (1 to 100).
+     * The payments that match the filter, newest first. At least one of {@code externalReference},
+     * {@code createdFrom} (inclusive) and {@code createdTo} (exclusive) is required; the times are ISO-8601
+     * instants such as {@code 2026-11-30T00:00:00Z}. Paging is by {@code page} (zero based) and {@code size} (1 to 100).
      */
     @GET
     public PaymentListResponse list(
-            @QueryParam("externalReference") @NotBlank
-            @Pattern(regexp = "[!-~]{1,100}", message = "must be 1 to 100 printable ASCII characters") String externalReference,
+            @QueryParam("externalReference") String externalReference,
+            @QueryParam("createdFrom") String createdFrom,
+            @QueryParam("createdTo") String createdTo,
             @QueryParam("page") @DefaultValue("0") @Min(0) int page,
             @QueryParam("size") @DefaultValue("50") @Min(1) @Max(100) int size) {
-        return PaymentListResponse.from(service.findByExternalReference(externalReference, page, size));
+        PaymentFilter filter = new PaymentFilter(externalReference, instant("createdFrom", createdFrom), instant("createdTo", createdTo));
+        return PaymentListResponse.from(service.search(filter, page, size));
+    }
+
+    /** Parsed by hand: a query parameter that fails to convert would be a 404, and this is the client's mistake. */
+    private static Instant instant(String field, String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new InvalidSearchException(field, "must be an ISO-8601 instant such as 2026-11-30T00:00:00Z");
+        }
     }
 
     @GET

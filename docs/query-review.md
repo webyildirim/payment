@@ -51,4 +51,4 @@ Sizes, for the record: `payment_idempotency_key_uq` is the biggest index at 113 
 - Concurrency. These are single statements on a quiet database, not a load test. The outbox claim under several pollers is covered for correctness by `PostgresOutboxRepositoryIT`, not for throughput.
 - Write throughput and autovacuum. `DONE` outbox rows stay in the table; how the table behaves after months of churn depends on the cleanup job that does not exist yet.
 - A cold cache. Everything above ran on warm pages.
-- Date-range lists. They do not exist yet (issue 13). `payment` has no index on `created_at` or `status`, and one would be added with that endpoint, not before.
+- Date-range lists. They were added after this review (issue 13, ADR-0008, index `payment_created_at_idx`) and are not measured here.
