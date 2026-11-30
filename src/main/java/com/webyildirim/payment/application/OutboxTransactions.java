@@ -57,6 +57,12 @@ public class OutboxTransactions {
                     case Outcome.Rejected r -> payment.markDeclined(r.reason(), now);
                 }
             }
+            case REFUND -> {
+                switch (outcome) {
+                    case Outcome.Approved a -> payment.markRefunded(now);
+                    case Outcome.Rejected r -> payment.markRefundRejected(r.reason(), now);
+                }
+            }
         }
         payments.update(payment);
         outbox.markDone(task.id(), now);

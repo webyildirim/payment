@@ -138,6 +138,37 @@ class OutboxRelayTest {
         assertThat(outbox.tasks().getFirst().lockedUntil).as("leased, so it comes back after 30 s").isNotNull();
     }
 
+    private Payment succeededPayment() {
+        Payment payment = newPayment();
+        provider.next(() -> new PaymentProvider.Outcome.Approved("ch-1"));
+        relay.runOnce();
+        return payment;
+    }
+
+    @Test
+    void an_approved_refund_makes_the_payment_refunded() {
+        Payment payment = succeededPayment();
+        service.requestRefund(payment.id());
+        provider.next(() -> new PaymentProvider.Outcome.Approved("re-1"));
+
+        relay.runOnce();
+
+        assertThat(statusOf(payment)).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(provider.refundedReferences).containsExactly("ch-1");
+    }
+
+    @Test
+    void a_rejected_refund_puts_the_payment_back_to_succeeded() {
+        Payment payment = succeededPayment();
+        service.requestRefund(payment.id());
+        provider.next(() -> new PaymentProvider.Outcome.Rejected("too_late"));
+
+        relay.runOnce();
+
+        assertThat(statusOf(payment)).isEqualTo(PaymentStatus.SUCCEEDED);
+        assertThat(payments.findById(payment.id()).orElseThrow().failureReason()).isEqualTo("too_late");
+    }
+
     @Test
     void provider_calls_are_counted_by_outcome() {
         newPayment();
@@ -155,6 +186,7 @@ class OutboxRelayTest {
     private static class ScriptedProvider implements PaymentProvider {
         private final Deque<Supplier<Outcome>> script = new ArrayDeque<>();
         final List<String> chargedIds = new ArrayList<>();
+        final List<String> refundedReferences = new ArrayList<>();
 
         void next(Supplier<Outcome> answer) {
             script.add(answer);
@@ -168,6 +200,7 @@ class OutboxRelayTest {
 
         @Override
         public Outcome refund(RefundRequest request) {
+            refundedReferences.add(request.providerReference());
             return script.removeFirst().get();
         }
     }

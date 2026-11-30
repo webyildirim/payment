@@ -117,4 +117,32 @@ class PaymentServiceTest {
         assertThatThrownBy(() -> new IdempotencyKey("x".repeat(101))).isInstanceOf(InvalidIdempotencyKeyException.class);
         assertThat(new IdempotencyKey("x".repeat(100)).value()).hasSize(100);
     }
+
+    @Test
+    void a_refund_queues_one_refund_and_asking_again_queues_nothing() {
+        Payment payment = service.create(new IdempotencyKey("r"), TEN_EURO).payment();
+        payment.markSucceeded("ch-1", clock.instant());
+
+        PaymentService.RefundResult first = service.requestRefund(payment.id());
+        PaymentService.RefundResult second = service.requestRefund(payment.id());
+
+        assertThat(first.requested()).isTrue();
+        assertThat(second.requested()).isFalse();
+        assertThat(first.payment().status()).isEqualTo(com.webyildirim.payment.domain.PaymentStatus.REFUND_PENDING);
+        assertThat(outbox.tasks()).extracting(r -> r.operation).containsExactly(Operation.CHARGE, Operation.REFUND);
+    }
+
+    @Test
+    void a_payment_that_never_succeeded_cannot_be_refunded() {
+        Payment payment = service.create(new IdempotencyKey("p"), TEN_EURO).payment();
+
+        assertThatThrownBy(() -> service.requestRefund(payment.id()))
+                .isInstanceOf(com.webyildirim.payment.domain.IllegalTransitionException.class);
+        assertThat(outbox.tasks()).extracting(r -> r.operation).containsExactly(Operation.CHARGE);
+    }
+
+    @Test
+    void refunding_an_unknown_payment_is_not_found() {
+        assertThatThrownBy(() -> service.requestRefund(PaymentId.newId())).isInstanceOf(PaymentNotFoundException.class);
+    }
 }

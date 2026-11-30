@@ -55,6 +55,19 @@ public class PaymentResource {
         return response.entity(PaymentResponse.from(payment)).build();
     }
 
+    /**
+     * Asks for a full refund. 202 when a refund was queued, 200 when one was already under way or done.
+     * 409 if the payment has not succeeded.
+     */
+    @POST
+    @Path("/{id}/refund")
+    @Consumes(MediaType.WILDCARD)
+    public Response refund(@PathParam("id") UUID id) {
+        PaymentService.RefundResult result = service.requestRefund(new PaymentId(id));
+        Response.ResponseBuilder response = result.requested() ? Response.accepted() : Response.ok();
+        return response.entity(PaymentResponse.from(result.payment())).build();
+    }
+
     @GET
     @Path("/{id}")
     public PaymentResponse get(@PathParam("id") UUID id) {

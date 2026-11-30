@@ -9,4 +9,5 @@
     <include file="db/changes/001-payment.xml"/>
     <include file="db/changes/002-idempotency-key.xml"/>
     <include file="db/changes/003-payment-outbox.xml"/>
+    <include file="db/changes/004-outbox-refund.xml"/>
 </databaseChangeLog>
