@@ -10,3 +10,4 @@ One file per decision: the context, what was decided, and what it costs. An ADR 
 | [0004](0004-liquibase-owns-the-schema.md) | Liquibase owns the schema, Hibernate only validates it | 2026-11-29 |
 | [0005](0005-idempotency-keys-on-the-payment-row.md) | Idempotency keys live on the payment row | 2026-11-29 |
 | [0006](0006-provider-calls-through-a-transactional-outbox.md) | Provider calls go through a transactional outbox | 2026-11-29 |
+| [0007](0007-external-reference-and-lookup.md) | An external reference on the payment, and a lookup by it | 2026-11-30 |

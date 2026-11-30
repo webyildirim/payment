@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="005-external-reference" author="mustafa">
+        <comment>
+            The merchant's own reference for a payment, usually an order number. Optional and not unique:
+            one order can have several attempts. See ADR-0007.
+        </comment>
+        <addColumn tableName="payment">
+            <column name="external_reference" type="varchar(100)"/>
+        </addColumn>
+        <sql>
+            -- Lookups are "the attempts for this order, newest first". The index matches that order, and
+            -- skips the payments that have no reference, which is most of them for a merchant that does not send one.
+            CREATE INDEX payment_external_reference_idx ON payment (external_reference, created_at DESC, id DESC)
+                WHERE external_reference IS NOT NULL;
+        </sql>
+        <rollback>
+            DROP INDEX payment_external_reference_idx;
+            ALTER TABLE payment DROP COLUMN external_reference;
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

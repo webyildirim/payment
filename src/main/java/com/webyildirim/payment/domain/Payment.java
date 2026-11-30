@@ -14,17 +14,19 @@ public final class Payment {
     private final PaymentId id;
     private final Money amount;
     private final String paymentMethodToken;
+    private final String externalReference;
     private final Instant createdAt;
     private PaymentStatus status;
     private String providerReference;
     private String failureReason;
     private Instant updatedAt;
 
-    private Payment(PaymentId id, Money amount, String paymentMethodToken, PaymentStatus status,
+    private Payment(PaymentId id, Money amount, String paymentMethodToken, String externalReference, PaymentStatus status,
                     String providerReference, String failureReason, Instant createdAt, Instant updatedAt) {
         this.id = Objects.requireNonNull(id, "id");
         this.amount = Objects.requireNonNull(amount, "amount");
         this.paymentMethodToken = Objects.requireNonNull(paymentMethodToken, "paymentMethodToken");
+        this.externalReference = externalReference;
         this.status = Objects.requireNonNull(status, "status");
         this.providerReference = providerReference;
         this.failureReason = failureReason;
@@ -36,21 +38,36 @@ public final class Payment {
      * A new payment waiting for the provider.
      *
      * @param paymentMethodToken an opaque token from the provider's card form. Card numbers never reach this service.
+     * @param externalReference the merchant's own reference, usually an order number, or null. Not unique:
+     *                          one order can have several payment attempts. See ADR-0007.
      */
-    public static Payment create(PaymentId id, Money amount, String paymentMethodToken, Instant now) {
+    public static Payment create(PaymentId id, Money amount, String paymentMethodToken, String externalReference, Instant now) {
         if (!amount.isPositive()) {
             throw new InvalidPaymentException("A payment amount must be above zero, got " + amount);
         }
         if (paymentMethodToken == null || paymentMethodToken.isBlank()) {
             throw new InvalidPaymentException("A payment needs a payment method token");
         }
-        return new Payment(id, amount, paymentMethodToken, PaymentStatus.PENDING, null, null, now, now);
+        if (externalReference != null && !isValidExternalReference(externalReference)) {
+            throw new InvalidPaymentException("The external reference must be 1 to " + MAX_EXTERNAL_REFERENCE_LENGTH
+                    + " printable ASCII characters");
+        }
+        return new Payment(id, amount, paymentMethodToken, externalReference, PaymentStatus.PENDING, null, null, now, now);
+    }
+
+    public static final int MAX_EXTERNAL_REFERENCE_LENGTH = 100;
+
+    /** Printable ASCII without spaces, 1 to 100 characters: what a merchant's order number looks like. */
+    public static boolean isValidExternalReference(String value) {
+        return !value.isEmpty() && value.length() <= MAX_EXTERNAL_REFERENCE_LENGTH
+                && value.chars().allMatch(c -> c >= 0x21 && c <= 0x7e);
     }
 
     /** Rebuilds a payment from storage. Does not validate transitions: what is stored already happened. */
-    public static Payment restore(PaymentId id, Money amount, String paymentMethodToken, PaymentStatus status,
-                                  String providerReference, String failureReason, Instant createdAt, Instant updatedAt) {
-        return new Payment(id, amount, paymentMethodToken, status, providerReference, failureReason, createdAt, updatedAt);
+    public static Payment restore(PaymentId id, Money amount, String paymentMethodToken, String externalReference,
+                                  PaymentStatus status, String providerReference, String failureReason,
+                                  Instant createdAt, Instant updatedAt) {
+        return new Payment(id, amount, paymentMethodToken, externalReference, status, providerReference, failureReason, createdAt, updatedAt);
     }
 
     public void markSucceeded(String providerReference, Instant now) {
@@ -89,6 +106,7 @@ public final class Payment {
     public PaymentId id() { return id; }
     public Money amount() { return amount; }
     public String paymentMethodToken() { return paymentMethodToken; }
+    public String externalReference() { return externalReference; }
     public PaymentStatus status() { return status; }
     public String providerReference() { return providerReference; }
     public String failureReason() { return failureReason; }

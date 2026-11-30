@@ -30,17 +30,26 @@ Then make a payment:
 curl -i -X POST localhost:8080/payments \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: order-1001-attempt-1' \
-  -d '{"amount": "49.90", "currency": "EUR", "paymentMethodToken": "tok_visa"}'
+  -d '{"amount": "49.90", "currency": "EUR", "paymentMethodToken": "tok_visa", "externalReference": "ORD-1001"}'
 ```
 
 You get `201` and status `PENDING`. A second later `GET /payments/{id}` shows `SUCCEEDED`. Send the same request again and you get `200` with the same payment, not a second charge.
+
+If you only kept your own order number, ask for the payments that carry it:
+
+```
+curl 'localhost:8080/payments?externalReference=ORD-1001'
+```
+
+You get the attempts for that order, newest first, in `items`, with `hasNext` telling you whether to ask for the next `page`.
 
 The sandbox provider reacts to the card token, the way provider test cards do: `tok_decline` is declined, `tok_flaky` fails once and then succeeds, `tok_unavailable` never answers, and `tok_refund_reject` can be charged but not refunded. Anything else is approved.
 
 | Endpoint | What it does |
 |---|---|
-| `POST /payments` | Create a payment. Needs an `Idempotency-Key` header. |
+| `POST /payments` | Create a payment. Needs an `Idempotency-Key` header. Takes an optional `externalReference`, your own order number. |
 | `GET /payments/{id}` | Read a payment. |
+| `GET /payments?externalReference=…` | The payments for one order, newest first, with `page` and `size` (1 to 100). |
 | `POST /payments/{id}/refund` | Refund a succeeded payment in full. |
 | `GET /q/health` | Liveness and readiness, including the database. |
 | `GET /q/metrics` | Prometheus metrics. |
@@ -53,7 +62,7 @@ Switch on `type`, not on `title` or `detail`: the type is stable, the text is fo
 
 | `type` | Status | When |
 |---|---|---|
-| `urn:problem:validation` | 400 | A field is missing or malformed. The `errors` array names each field. |
+| `urn:problem:validation` | 400 | A field is missing or malformed, in the body or in the query (for example `size` outside 1 to 100). The `errors` array names each field. |
 | `urn:problem:idempotency-key-invalid` | 400 | `Idempotency-Key` is missing, empty, longer than 100 characters, or not printable ASCII. |
 | `urn:problem:payment-not-found` | 404 | No payment with that id. |
 | `urn:problem:illegal-transition` | 409 | The payment is not in a state that allows this, for example refunding a payment that has not succeeded. |
@@ -123,6 +132,7 @@ Each one is a short ADR with the date and the reason, including what I gave up.
 4. [Liquibase owns the schema, Hibernate only validates it](docs/adr/0004-liquibase-owns-the-schema.md)
 5. [Idempotency keys live on the payment row](docs/adr/0005-idempotency-keys-on-the-payment-row.md)
 6. [Provider calls go through a transactional outbox](docs/adr/0006-provider-calls-through-a-transactional-outbox.md)
+7. [An external reference on the payment, and a lookup by it](docs/adr/0007-external-reference-and-lookup.md)
 
 ## Tests
 

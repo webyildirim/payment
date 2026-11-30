@@ -30,7 +30,7 @@ class PostgresPaymentRepositoryIT {
 
     @Test
     void a_saved_payment_comes_back_the_same() {
-        Payment payment = Payment.create(PaymentId.newId(), Money.of("1234.56", "EUR"), "tok_visa", T0);
+        Payment payment = Payment.create(PaymentId.newId(), Money.of("1234.56", "EUR"), "tok_visa", null, T0);
         QuarkusTransaction.requiringNew().run(() -> repository.addIfKeyIsNew(payment, new IdempotencyKey(java.util.UUID.randomUUID().toString()), "fp"));
 
         Payment loaded = QuarkusTransaction.requiringNew().call(() -> repository.findById(payment.id())).orElseThrow();
@@ -44,7 +44,7 @@ class PostgresPaymentRepositoryIT {
 
     @Test
     void a_status_change_is_stored() {
-        Payment payment = Payment.create(PaymentId.newId(), Money.of("5", "JPY"), "tok", T0);
+        Payment payment = Payment.create(PaymentId.newId(), Money.of("5", "JPY"), "tok", null, T0);
         QuarkusTransaction.requiringNew().run(() -> repository.addIfKeyIsNew(payment, new IdempotencyKey(java.util.UUID.randomUUID().toString()), "fp"));
 
         QuarkusTransaction.requiringNew().run(() -> {
@@ -61,8 +61,8 @@ class PostgresPaymentRepositoryIT {
     @Test
     void a_second_payment_with_a_taken_key_is_not_stored() {
         IdempotencyKey key = new IdempotencyKey("key-" + java.util.UUID.randomUUID());
-        Payment first = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
-        Payment second = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
+        Payment first = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", null, T0);
+        Payment second = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", null, T0);
 
         boolean firstStored = QuarkusTransaction.requiringNew().call(() -> repository.addIfKeyIsNew(first, key, "fp"));
         boolean secondStored = QuarkusTransaction.requiringNew().call(() -> repository.addIfKeyIsNew(second, key, "fp"));
@@ -81,8 +81,8 @@ class PostgresPaymentRepositoryIT {
     @Test
     void a_concurrent_insert_with_the_same_key_waits_for_the_first_and_then_loses() throws Exception {
         IdempotencyKey key = new IdempotencyKey("race-" + java.util.UUID.randomUUID());
-        Payment first = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
-        Payment second = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", T0);
+        Payment first = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", null, T0);
+        Payment second = Payment.create(PaymentId.newId(), Money.of("10", "EUR"), "tok", null, T0);
         var firstInserted = new java.util.concurrent.CountDownLatch(1);
         var commitFirst = new java.util.concurrent.CountDownLatch(1);
 
@@ -113,5 +113,54 @@ class PostgresPaymentRepositoryIT {
                 VALUES (gen_random_uuid(), 10, 'EUR', 'tok', 'MAYBE', now(), now())
                 """).executeUpdate()))
                 .hasStackTraceContaining("payment_status_known");
+    }
+
+    private void store(Payment payment) {
+        QuarkusTransaction.requiringNew().run(() -> repository.addIfKeyIsNew(
+                payment, new IdempotencyKey(java.util.UUID.randomUUID().toString()), "fp"));
+    }
+
+    @Test
+    void the_external_reference_is_stored_and_comes_back() {
+        String ref = "ORD-" + java.util.UUID.randomUUID();
+        Payment payment = Payment.create(PaymentId.newId(), Money.of("9.99", "EUR"), "tok_visa", ref, T0);
+        store(payment);
+
+        Payment loaded = QuarkusTransaction.requiringNew().call(() -> repository.findById(payment.id())).orElseThrow();
+
+        assertThat(loaded.externalReference()).isEqualTo(ref);
+    }
+
+    @Test
+    void lookup_by_reference_is_newest_first_pages_cleanly_and_matches_the_whole_reference_only() {
+        String ref = "ORD-" + java.util.UUID.randomUUID();
+        Payment oldest = Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", ref, T0);
+        Payment middle = Payment.create(PaymentId.newId(), Money.of("2", "EUR"), "tok", ref, T0.plusSeconds(10));
+        Payment newest = Payment.create(PaymentId.newId(), Money.of("3", "EUR"), "tok", ref, T0.plusSeconds(20));
+        Payment longerRef = Payment.create(PaymentId.newId(), Money.of("4", "EUR"), "tok", ref + "0", T0.plusSeconds(30));
+        Payment noRef = Payment.create(PaymentId.newId(), Money.of("5", "EUR"), "tok", null, T0.plusSeconds(40));
+        // Stored out of order on purpose: the order must come from the query, not from the insert order.
+        store(middle);
+        store(newest);
+        store(oldest);
+        store(longerRef);
+        store(noRef);
+
+        var firstPage = QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 0, 2));
+        var secondPage = QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 2, 2));
+        var all = QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 0, 10));
+
+        assertThat(firstPage).extracting(Payment::id).containsExactly(newest.id(), middle.id());
+        assertThat(secondPage).extracting(Payment::id).containsExactly(oldest.id());
+        assertThat(all).hasSize(3).extracting(Payment::id).doesNotContain(longerRef.id(), noRef.id());
+    }
+
+    @Test
+    void two_payments_may_share_a_reference() {
+        String ref = "ORD-" + java.util.UUID.randomUUID();
+        store(Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", ref, T0));
+        store(Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", ref, T0));
+
+        assertThat(QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 0, 10))).hasSize(2);
     }
 }

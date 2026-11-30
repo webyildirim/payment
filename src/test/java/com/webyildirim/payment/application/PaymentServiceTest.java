@@ -20,7 +20,7 @@ class PaymentServiceTest {
     private final InMemoryOutboxRepository outbox = new InMemoryOutboxRepository();
     private final PaymentService service = new PaymentService(repository, outbox, clock);
 
-    private static final CreatePaymentCommand TEN_EURO = new CreatePaymentCommand(Money.of("10.00", "EUR"), "tok_visa");
+    private static final CreatePaymentCommand TEN_EURO = new CreatePaymentCommand(Money.of("10.00", "EUR"), "tok_visa", null);
 
     @Test
     void the_same_key_twice_gives_back_the_first_payment_and_creates_nothing() {
@@ -51,7 +51,7 @@ class PaymentServiceTest {
         IdempotencyKey key = new IdempotencyKey("order-42-attempt-1");
         service.create(key, TEN_EURO);
 
-        assertThatThrownBy(() -> service.create(key, new CreatePaymentCommand(Money.of("11.00", "EUR"), "tok_visa")))
+        assertThatThrownBy(() -> service.create(key, new CreatePaymentCommand(Money.of("11.00", "EUR"), "tok_visa", null)))
                 .isInstanceOf(IdempotencyKeyReusedException.class);
         assertThat(repository.size()).isEqualTo(1);
     }
@@ -61,15 +61,15 @@ class PaymentServiceTest {
         IdempotencyKey key = new IdempotencyKey("k");
         service.create(key, TEN_EURO);
 
-        assertThatThrownBy(() -> service.create(key, new CreatePaymentCommand(Money.of("10.00", "EUR"), "tok_other")))
+        assertThatThrownBy(() -> service.create(key, new CreatePaymentCommand(Money.of("10.00", "EUR"), "tok_other", null)))
                 .isInstanceOf(IdempotencyKeyReusedException.class);
     }
 
     @Test
     void the_same_amount_written_differently_is_the_same_request() {
         IdempotencyKey key = new IdempotencyKey("k");
-        CreatePaymentResult first = service.create(key, new CreatePaymentCommand(Money.of("10", "EUR"), "tok_visa"));
-        CreatePaymentResult second = service.create(key, new CreatePaymentCommand(Money.of("10.0", "EUR"), "tok_visa"));
+        CreatePaymentResult first = service.create(key, new CreatePaymentCommand(Money.of("10", "EUR"), "tok_visa", null));
+        CreatePaymentResult second = service.create(key, new CreatePaymentCommand(Money.of("10.0", "EUR"), "tok_visa", null));
         assertThat(second.payment().id()).isEqualTo(first.payment().id());
     }
 
@@ -87,7 +87,7 @@ class PaymentServiceTest {
     @Test
     void losing_the_race_for_a_key_returns_the_winner() {
         IdempotencyKey key = new IdempotencyKey("race");
-        Payment winner = Payment.create(PaymentId.newId(), TEN_EURO.amount(), "tok_visa", clock.instant());
+        Payment winner = Payment.create(PaymentId.newId(), TEN_EURO.amount(), "tok_visa", null, clock.instant());
         InMemoryPaymentRepository racing = new InMemoryPaymentRepository() {
             private boolean firstLookup = true;
 
@@ -144,5 +144,82 @@ class PaymentServiceTest {
     @Test
     void refunding_an_unknown_payment_is_not_found() {
         assertThatThrownBy(() -> service.requestRefund(PaymentId.newId())).isInstanceOf(PaymentNotFoundException.class);
+    }
+
+    private static CreatePaymentCommand withReference(String reference) {
+        return new CreatePaymentCommand(Money.of("10.00", "EUR"), "tok_visa", reference);
+    }
+
+    @Test
+    void a_request_without_a_reference_keeps_the_fingerprint_it_always_had() {
+        // SHA-256 of "10.00|EUR|tok_visa". If this changes, every key stored before the change is refused on retry.
+        assertThat(TEN_EURO.fingerprint()).isEqualTo("bab332a39b021ea8693690a5847f5e9a64f94346cd3d5690781207b44c215fa7");
+    }
+
+    @Test
+    void the_same_key_with_a_different_external_reference_is_refused() {
+        IdempotencyKey key = new IdempotencyKey("order-42-attempt-1");
+        service.create(key, withReference("ORD-1"));
+
+        assertThatThrownBy(() -> service.create(key, withReference("ORD-2")))
+                .isInstanceOf(IdempotencyKeyReusedException.class);
+        assertThatThrownBy(() -> service.create(key, TEN_EURO))
+                .isInstanceOf(IdempotencyKeyReusedException.class);
+        assertThat(repository.size()).isEqualTo(1);
+    }
+
+    @Test
+    void the_same_key_and_the_same_reference_replays_the_first_payment() {
+        IdempotencyKey key = new IdempotencyKey("order-42-attempt-1");
+        CreatePaymentResult first = service.create(key, withReference("ORD-1"));
+        CreatePaymentResult second = service.create(key, withReference("ORD-1"));
+
+        assertThat(second.replayed()).isTrue();
+        assertThat(second.payment().id()).isEqualTo(first.payment().id());
+        assertThat(second.payment().externalReference()).isEqualTo("ORD-1");
+    }
+
+    @Test
+    void several_attempts_for_one_order_are_all_found_by_its_reference() {
+        service.create(new IdempotencyKey("a1"), withReference("ORD-1"));
+        service.create(new IdempotencyKey("a2"), withReference("ORD-1"));
+        service.create(new IdempotencyKey("b1"), withReference("ORD-2"));
+        service.create(new IdempotencyKey("c1"), TEN_EURO);
+
+        assertThat(service.findByExternalReference("ORD-1", 0, 10).items()).hasSize(2)
+                .allSatisfy(p -> assertThat(p.externalReference()).isEqualTo("ORD-1"));
+        assertThat(service.findByExternalReference("ORD-3", 0, 10).items()).isEmpty();
+        assertThat(service.findByExternalReference("ORD-3", 0, 10).hasNext()).isFalse();
+    }
+
+    @Test
+    void paging_walks_every_match_once_and_hasNext_is_true_until_the_last_page() {
+        for (int i = 0; i < 5; i++) {
+            service.create(new IdempotencyKey("k" + i), withReference("ORD-1"));
+        }
+
+        PaymentPage first = service.findByExternalReference("ORD-1", 0, 2);
+        PaymentPage second = service.findByExternalReference("ORD-1", 1, 2);
+        PaymentPage third = service.findByExternalReference("ORD-1", 2, 2);
+
+        assertThat(first.items()).hasSize(2);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(second.items()).hasSize(2);
+        assertThat(second.hasNext()).isTrue();
+        assertThat(third.items()).hasSize(1);
+        assertThat(third.hasNext()).isFalse();
+        assertThat(java.util.stream.Stream.of(first, second, third).flatMap(p -> p.items().stream()).map(Payment::id))
+                .doesNotHaveDuplicates().hasSize(5);
+    }
+
+    @Test
+    void a_page_that_ends_exactly_at_the_last_match_has_no_next_page() {
+        service.create(new IdempotencyKey("k1"), withReference("ORD-1"));
+        service.create(new IdempotencyKey("k2"), withReference("ORD-1"));
+
+        PaymentPage page = service.findByExternalReference("ORD-1", 0, 2);
+
+        assertThat(page.items()).hasSize(2);
+        assertThat(page.hasNext()).isFalse();
     }
 }

@@ -8,6 +8,7 @@ import com.webyildirim.payment.domain.PaymentId;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Currency;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,9 +23,9 @@ class PostgresPaymentRepository implements PaymentRepository, PanacheRepositoryB
     @Override
     public boolean addIfKeyIsNew(Payment payment, IdempotencyKey key, String requestFingerprint) {
         int inserted = getEntityManager().createNativeQuery("""
-                        INSERT INTO payment (id, amount, currency, payment_method_token, status, provider_reference,
+                        INSERT INTO payment (id, amount, currency, payment_method_token, external_reference, status, provider_reference,
                                              failure_reason, idempotency_key, request_fingerprint, created_at, updated_at, version)
-                        VALUES (:id, :amount, :currency, :token, :status, :providerReference,
+                        VALUES (:id, :amount, :currency, :token, :externalReference, :status, :providerReference,
                                 :failureReason, :key, :fingerprint, :createdAt, :updatedAt, 0)
                         ON CONFLICT (idempotency_key) DO NOTHING
                         """)
@@ -32,6 +33,7 @@ class PostgresPaymentRepository implements PaymentRepository, PanacheRepositoryB
                 .setParameter("amount", payment.amount().amount())
                 .setParameter("currency", payment.amount().currency().getCurrencyCode())
                 .setParameter("token", payment.paymentMethodToken())
+                .setParameter("externalReference", payment.externalReference())
                 .setParameter("status", payment.status().name())
                 .setParameter("providerReference", payment.providerReference())
                 .setParameter("failureReason", payment.failureReason())
@@ -64,11 +66,19 @@ class PostgresPaymentRepository implements PaymentRepository, PanacheRepositoryB
                 .map(e -> new KeyedPayment(toDomain(e), e.requestFingerprint));
     }
 
+    @Override
+    public List<Payment> findByExternalReference(String externalReference, int offset, int limit) {
+        return find("externalReference = ?1 order by createdAt desc, id desc", externalReference)
+                .range(offset, offset + limit - 1)
+                .list().stream().map(PostgresPaymentRepository::toDomain).toList();
+    }
+
     static Payment toDomain(PaymentEntity e) {
         return Payment.restore(
                 new PaymentId(e.id),
                 new Money(e.amount, Currency.getInstance(e.currency)),
                 e.paymentMethodToken,
+                e.externalReference,
                 e.status,
                 e.providerReference,
                 e.failureReason,
