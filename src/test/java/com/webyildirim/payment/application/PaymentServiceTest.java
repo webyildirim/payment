@@ -17,7 +17,8 @@ class PaymentServiceTest {
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T10:00:00Z"), ZoneOffset.UTC);
     private final InMemoryPaymentRepository repository = new InMemoryPaymentRepository();
-    private final PaymentService service = new PaymentService(repository, clock);
+    private final InMemoryOutboxRepository outbox = new InMemoryOutboxRepository();
+    private final PaymentService service = new PaymentService(repository, outbox, clock);
 
     private static final CreatePaymentCommand TEN_EURO = new CreatePaymentCommand(Money.of("10.00", "EUR"), "tok_visa");
 
@@ -32,6 +33,17 @@ class PaymentServiceTest {
         assertThat(second.replayed()).isTrue();
         assertThat(second.payment().id()).isEqualTo(first.payment().id());
         assertThat(repository.size()).isEqualTo(1);
+    }
+
+    @Test
+    void a_new_payment_queues_exactly_one_charge_and_a_replay_queues_nothing() {
+        IdempotencyKey key = new IdempotencyKey("k");
+        CreatePaymentResult created = service.create(key, TEN_EURO);
+        service.create(key, TEN_EURO);
+
+        assertThat(outbox.tasks()).hasSize(1);
+        assertThat(outbox.tasks().getFirst().paymentId).isEqualTo(created.payment().id());
+        assertThat(outbox.tasks().getFirst().operation).isEqualTo(Operation.CHARGE);
     }
 
     @Test
@@ -90,11 +102,12 @@ class PaymentServiceTest {
             }
         };
 
-        CreatePaymentResult result = new PaymentService(racing, clock).create(key, TEN_EURO);
+        CreatePaymentResult result = new PaymentService(racing, outbox, clock).create(key, TEN_EURO);
 
         assertThat(result.payment().id()).isEqualTo(winner.id());
         assertThat(result.replayed()).isTrue();
         assertThat(racing.size()).isEqualTo(1);
+        assertThat(outbox.tasks()).as("the loser must not queue a second charge").isEmpty();
     }
 
     @Test
