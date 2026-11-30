@@ -42,4 +42,4 @@ A merchant that takes payments in several currencies needs one number to add up.
 - The first seconds after a restart have no rates, so payments created in them have no conversion. They are not fixed afterwards.
 - Rates are per replica, each fetches on its own. Two replicas can differ for a few seconds around the bank's publication time.
 - The ECB covers about 30 currencies. A payment in another currency has no conversion.
-- I have not run this against the real ECB file from here; the parser is tested on the file's documented shape, and the first real refresh will show in `payment.fx.refresh`.
+- I had not run this against the real ECB file when I wrote this. Update, same day: I started the service in `docker compose` and it fetched the real file (29 currencies, published that day), converted 100.00 USD to 91.79 EUR, and counted the one payment created in the first two seconds, before the first refresh, as `unavailable`.

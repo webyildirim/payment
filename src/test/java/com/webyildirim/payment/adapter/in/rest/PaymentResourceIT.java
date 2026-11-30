@@ -1,6 +1,6 @@
 package com.webyildirim.payment.adapter.in.rest;
 
-import static io.restassured.RestAssured.given;
+import static com.webyildirim.payment.TestTokens.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.notNullValue;

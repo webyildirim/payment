@@ -20,6 +20,16 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/payment
       DB_USER: payment
       DB_PASSWORD: local-only
+      # LOCAL ONLY: authentication is switched off so that the curl examples in the README work.
+      # A deployment sets OIDC_ISSUER_URL and OIDC_AUDIENCE for real and leaves everything below out (ADR-0011).
+      # The two placeholders are there because the service refuses to start without an issuer and an audience.
+      OIDC_ISSUER_URL: http://localhost
+      OIDC_AUDIENCE: payment
+      QUARKUS_OIDC_TENANT_ENABLED: "false"
+      QUARKUS_HTTP_AUTH_PERMISSION_CREATE_POLICY: permit
+      QUARKUS_HTTP_AUTH_PERMISSION_READ_POLICY: permit
+      QUARKUS_HTTP_AUTH_PERMISSION_REFUND_POLICY: permit
+      QUARKUS_HTTP_AUTH_PERMISSION_EVERYTHING_ELSE_POLICY: permit
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
