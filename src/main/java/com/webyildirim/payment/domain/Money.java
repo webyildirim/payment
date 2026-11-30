@@ -19,18 +19,24 @@ public record Money(BigDecimal amount, Currency currency) {
         Objects.requireNonNull(currency, "currency");
         int scale = currency.getDefaultFractionDigits();
         if (scale < 0) {
-            throw new IllegalArgumentException(currency + " has no minor unit and cannot be used for payments");
+            throw new InvalidPaymentException(currency + " has no minor unit and cannot be used for payments");
         }
         try {
             amount = amount.setScale(scale, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException e) {
-            throw new IllegalArgumentException(
+            throw new InvalidPaymentException(
                     amount.toPlainString() + " has more decimals than " + currency + " allows (" + scale + ")");
         }
     }
 
     public static Money of(String amount, String currencyCode) {
-        return new Money(new BigDecimal(amount), Currency.getInstance(currencyCode));
+        Currency currency;
+        try {
+            currency = Currency.getInstance(currencyCode);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidPaymentException("Unknown currency " + currencyCode);
+        }
+        return new Money(new BigDecimal(amount), currency);
     }
 
     public boolean isPositive() {

@@ -2,6 +2,7 @@ package com.webyildirim.payment;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -31,4 +32,10 @@ class ArchitectureTest {
                     "jakarta.persistence..",
                     "jakarta.ws.rs..")
             .because("use cases talk to the outside world only through their ports");
+
+    @ArchTest
+    static final ArchRule adapters_do_not_call_each_other = slices()
+            .matching("com.webyildirim.payment.adapter.(*).(*)..")
+            .should().notDependOnEachOther()
+            .because("the REST resource goes through a use case, never straight to the database");
 }

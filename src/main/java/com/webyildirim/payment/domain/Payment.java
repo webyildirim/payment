@@ -39,10 +39,10 @@ public final class Payment {
      */
     public static Payment create(PaymentId id, Money amount, String paymentMethodToken, Instant now) {
         if (!amount.isPositive()) {
-            throw new IllegalArgumentException("A payment amount must be above zero, got " + amount);
+            throw new InvalidPaymentException("A payment amount must be above zero, got " + amount);
         }
         if (paymentMethodToken == null || paymentMethodToken.isBlank()) {
-            throw new IllegalArgumentException("A payment needs a payment method token");
+            throw new InvalidPaymentException("A payment needs a payment method token");
         }
         return new Payment(id, amount, paymentMethodToken, PaymentStatus.PENDING, null, null, now, now);
     }
