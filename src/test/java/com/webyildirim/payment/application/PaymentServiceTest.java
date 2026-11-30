@@ -1,5 +1,6 @@
 package com.webyildirim.payment.application;
 
+import com.webyildirim.payment.domain.PaymentStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -18,7 +19,7 @@ class PaymentServiceTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T10:00:00Z"), ZoneOffset.UTC);
     private final InMemoryPaymentRepository repository = new InMemoryPaymentRepository();
     private final InMemoryOutboxRepository outbox = new InMemoryOutboxRepository();
-    private final PaymentService service = new PaymentService(repository, outbox, clock);
+    private final PaymentService service = new PaymentService(repository, outbox, TestRates.none(clock), clock);
 
     private static final CreatePaymentCommand TEN_EURO = new CreatePaymentCommand(Money.of("10.00", "EUR"), "tok_visa", null);
 
@@ -102,7 +103,7 @@ class PaymentServiceTest {
             }
         };
 
-        CreatePaymentResult result = new PaymentService(racing, outbox, clock).create(key, TEN_EURO);
+        CreatePaymentResult result = new PaymentService(racing, outbox, TestRates.none(clock), clock).create(key, TEN_EURO);
 
         assertThat(result.payment().id()).isEqualTo(winner.id());
         assertThat(result.replayed()).isTrue();
@@ -221,5 +222,30 @@ class PaymentServiceTest {
 
         assertThat(page.items()).hasSize(2);
         assertThat(page.hasNext()).isFalse();
+    }
+
+    @Test
+    void a_payment_is_stored_with_its_value_in_the_default_currency_and_a_replay_keeps_it() {
+        PaymentService withRates = new PaymentService(repository, outbox, TestRates.loaded(clock), clock);
+        IdempotencyKey key = new IdempotencyKey("usd-1");
+        CreatePaymentCommand usd = new CreatePaymentCommand(Money.of("110.00", "USD"), "tok_visa", null);
+
+        Payment created = withRates.create(key, usd).payment();
+        Payment replayed = withRates.create(key, usd).payment();
+
+        assertThat(created.conversion().amountInDefault()).isEqualTo(Money.of("100.00", "EUR"));
+        assertThat(created.conversion().rate()).isEqualByComparingTo("0.909090909091");
+        assertThat(created.conversion().rateDate()).isEqualTo(TestRates.TABLE.date());
+        assertThat(replayed.conversion()).isEqualTo(created.conversion());
+    }
+
+    @Test
+    void without_a_usable_rate_the_payment_is_still_created_just_without_a_conversion() {
+        // TestRates.none: the rates were never fetched.
+        Payment payment = service.create(new IdempotencyKey("no-rates"), TEN_EURO).payment();
+
+        assertThat(payment.status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(payment.conversion()).isNull();
+        assertThat(outbox.tasks()).hasSize(1);
     }
 }

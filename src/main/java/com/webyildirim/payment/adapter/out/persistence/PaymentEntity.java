@@ -37,6 +37,18 @@ public class PaymentEntity extends PanacheEntityBase {
     @Column(name = "external_reference", length = 100)
     public String externalReference;
 
+    @Column(name = "default_currency", length = 3)
+    public String defaultCurrency;
+
+    @Column(name = "amount_in_default", precision = 19, scale = 4)
+    public BigDecimal amountInDefault;
+
+    @Column(name = "fx_rate", precision = 28, scale = 12)
+    public BigDecimal fxRate;
+
+    @Column(name = "fx_rate_date")
+    public java.time.LocalDate fxRateDate;
+
     @Column(name = "provider_reference", length = 100)
     public String providerReference;
 

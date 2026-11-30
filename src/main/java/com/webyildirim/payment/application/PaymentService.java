@@ -17,11 +17,13 @@ public class PaymentService {
 
     private final PaymentRepository payments;
     private final OutboxRepository outbox;
+    private final ExchangeRates rates;
     private final Clock clock;
 
-    public PaymentService(PaymentRepository payments, OutboxRepository outbox, Clock clock) {
+    public PaymentService(PaymentRepository payments, OutboxRepository outbox, ExchangeRates rates, Clock clock) {
         this.payments = payments;
         this.outbox = outbox;
+        this.rates = rates;
         this.clock = clock;
     }
 
@@ -42,6 +44,7 @@ public class PaymentService {
         }
 
         Payment payment = Payment.create(PaymentId.newId(), command.amount(), command.paymentMethodToken(), command.externalReference(), clock.instant());
+        rates.convert(payment.amount()).ifPresent(payment::recordConversion);
         if (payments.addIfKeyIsNew(payment, key, fingerprint)) {
             outbox.enqueue(payment.id(), Operation.CHARGE, payment.createdAt());
             return new CreatePaymentResult(payment, false);

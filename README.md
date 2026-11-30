@@ -106,6 +106,16 @@ A job removes finished outbox rows once they are old enough (ADR-0009). Rows tha
 | `payment.cleanup.outbox-retention` | `30d` | How long a finished outbox row is kept. |
 | `payment.cleanup.batch-size` | `1000` | How many rows one delete removes. `payment.outbox.cleaned` counts them. |
 
+Every payment is also expressed in a default currency, for reporting (ADR-0010). The response carries `amountInDefault`, `defaultCurrency`, `fxRate` and `fxRateDate`, or nulls when no rate was available. A payment never fails because of a rate.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `payment.fx.default-currency` | `EUR` | The currency every payment is also expressed in. |
+| `payment.fx.source` | `ecb` | `ecb` reads the European Central Bank's daily file, `sandbox` uses fixed rates and needs no network. `quarkus:dev` and the tests use the sandbox. |
+| `payment.fx.ecb-url` | the ECB's daily file | Where the rates come from. |
+| `payment.fx.refresh-interval` | `6h` | How often the rates are refreshed. A failed refresh keeps the old ones. |
+| `payment.fx.max-age` | `4d` | Rates older than this are not used. The bank publishes on working days. |
+
 The HTTP port is 8080 (`quarkus.http.port`).
 
 ## How it is built
@@ -149,6 +159,7 @@ Each one is a short ADR with the date and the reason, including what I gave up.
 7. [An external reference on the payment, and a lookup by it](docs/adr/0007-external-reference-and-lookup.md)
 8. [List payments by creation time](docs/adr/0008-list-by-creation-time.md)
 9. [Cleanup of finished outbox rows](docs/adr/0009-cleanup-of-finished-outbox-rows.md)
+10. [The value of a payment in a default currency](docs/adr/0010-value-in-a-default-currency.md)
 
 I also ran every query through `EXPLAIN ANALYZE` on a million rows: [the query review](docs/query-review.md).
 
@@ -168,7 +179,7 @@ It is a reference, not a product. On purpose, it does not have:
 
 - Authentication. Put it behind a gateway that handles identity. Do not expose it to the internet as it is. ([ADR-0002](docs/adr/0002-no-authentication-in-the-service.md))
 - A real provider. The sandbox lives in memory. A real one is another adapter behind `PaymentProvider`.
-- Partial refunds, captures separate from authorisation, or currency conversion.
+- Partial refunds, captures separate from authorisation, or charging in a currency other than the one the client asked for. The value in a default currency is a figure for reporting only ([ADR-0010](docs/adr/0010-value-in-a-default-currency.md)).
 - Reconciliation. A payment whose outbox row died after ten attempts stays `PENDING` until someone checks with the provider. There is a metric for it, not a job.
 - Webhooks to the merchant. The client polls.
 - Expiry of idempotency keys. They live as long as the payment, on purpose ([ADR-0009](docs/adr/0009-cleanup-of-finished-outbox-rows.md)).

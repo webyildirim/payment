@@ -202,4 +202,33 @@ class PostgresPaymentRepositoryIT {
 
         assertThat(found).extracting(Payment::id).containsExactly(match.id());
     }
+
+    @Test
+    void the_conversion_is_stored_and_comes_back_and_a_payment_without_one_stays_without() {
+        Payment converted = Payment.create(PaymentId.newId(), Money.of("110.00", "USD"), "tok", null, T0);
+        converted.recordConversion(new com.webyildirim.payment.domain.Conversion(
+                Money.of("100.00", "EUR"), new java.math.BigDecimal("0.909090909091"), java.time.LocalDate.of(2026, 11, 27)));
+        Payment plain = Payment.create(PaymentId.newId(), Money.of("5.00", "EUR"), "tok", null, T0);
+        store(converted);
+        store(plain);
+
+        Payment loaded = QuarkusTransaction.requiringNew().call(() -> repository.findById(converted.id())).orElseThrow();
+        Payment loadedPlain = QuarkusTransaction.requiringNew().call(() -> repository.findById(plain.id())).orElseThrow();
+
+        assertThat(loaded.conversion().amountInDefault()).isEqualTo(Money.of("100.00", "EUR"));
+        assertThat(loaded.conversion().rate()).isEqualByComparingTo("0.909090909091");
+        assertThat(loaded.conversion().rateDate()).isEqualTo(java.time.LocalDate.of(2026, 11, 27));
+        assertThat(loadedPlain.conversion()).isNull();
+    }
+
+    @Test
+    void the_database_refuses_a_half_written_conversion() {
+        Payment payment = Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", null, T0);
+        store(payment);
+
+        assertThatThrownBy(() -> QuarkusTransaction.requiringNew().run(() -> em.createNativeQuery(
+                        "UPDATE payment SET default_currency = 'EUR' WHERE id = :id")
+                .setParameter("id", payment.id().value()).executeUpdate()))
+                .hasMessageContaining("payment_conversion_complete");
+    }
 }

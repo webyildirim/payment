@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="008-payment-conversion" author="mustafa">
+        <comment>
+            What the amount was worth in the default currency when the payment was created, for reporting.
+            The currency is stored on every row, so changing the default later does not change old rows.
+            All four columns are set together or not at all. Rows created before this change, or while no
+            rate was available, have none. See ADR-0010.
+        </comment>
+        <addColumn tableName="payment">
+            <column name="default_currency" type="varchar(3)"/>
+            <column name="amount_in_default" type="numeric(19,4)"/>
+            <column name="fx_rate" type="numeric(28,12)"/>
+            <column name="fx_rate_date" type="date"/>
+        </addColumn>
+        <sql>
+            ALTER TABLE payment ADD CONSTRAINT payment_conversion_complete CHECK (
+                (default_currency IS NULL AND amount_in_default IS NULL AND fx_rate IS NULL AND fx_rate_date IS NULL)
+                OR (default_currency IS NOT NULL AND amount_in_default IS NOT NULL AND fx_rate IS NOT NULL AND fx_rate_date IS NOT NULL
+                    AND amount_in_default >= 0 AND fx_rate > 0));
+        </sql>
+        <rollback>
+            ALTER TABLE payment DROP CONSTRAINT payment_conversion_complete;
+            ALTER TABLE payment DROP COLUMN default_currency, DROP COLUMN amount_in_default, DROP COLUMN fx_rate, DROP COLUMN fx_rate_date;
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -15,18 +15,20 @@ public final class Payment {
     private final Money amount;
     private final String paymentMethodToken;
     private final String externalReference;
+    private Conversion conversion;
     private final Instant createdAt;
     private PaymentStatus status;
     private String providerReference;
     private String failureReason;
     private Instant updatedAt;
 
-    private Payment(PaymentId id, Money amount, String paymentMethodToken, String externalReference, PaymentStatus status,
+    private Payment(PaymentId id, Money amount, String paymentMethodToken, String externalReference, Conversion conversion, PaymentStatus status,
                     String providerReference, String failureReason, Instant createdAt, Instant updatedAt) {
         this.id = Objects.requireNonNull(id, "id");
         this.amount = Objects.requireNonNull(amount, "amount");
         this.paymentMethodToken = Objects.requireNonNull(paymentMethodToken, "paymentMethodToken");
         this.externalReference = externalReference;
+        this.conversion = conversion;
         this.status = Objects.requireNonNull(status, "status");
         this.providerReference = providerReference;
         this.failureReason = failureReason;
@@ -52,7 +54,7 @@ public final class Payment {
             throw new InvalidPaymentException("The external reference must be 1 to " + MAX_EXTERNAL_REFERENCE_LENGTH
                     + " printable ASCII characters");
         }
-        return new Payment(id, amount, paymentMethodToken, externalReference, PaymentStatus.PENDING, null, null, now, now);
+        return new Payment(id, amount, paymentMethodToken, externalReference, null, PaymentStatus.PENDING, null, null, now, now);
     }
 
     public static final int MAX_EXTERNAL_REFERENCE_LENGTH = 100;
@@ -65,9 +67,17 @@ public final class Payment {
 
     /** Rebuilds a payment from storage. Does not validate transitions: what is stored already happened. */
     public static Payment restore(PaymentId id, Money amount, String paymentMethodToken, String externalReference,
-                                  PaymentStatus status, String providerReference, String failureReason,
+                                  Conversion conversion, PaymentStatus status, String providerReference, String failureReason,
                                   Instant createdAt, Instant updatedAt) {
-        return new Payment(id, amount, paymentMethodToken, externalReference, status, providerReference, failureReason, createdAt, updatedAt);
+        return new Payment(id, amount, paymentMethodToken, externalReference, conversion, status, providerReference, failureReason, createdAt, updatedAt);
+    }
+
+    /** Records what the amount was worth in the default currency. Done once, when the payment is created. */
+    public void recordConversion(Conversion conversion) {
+        if (this.conversion != null) {
+            throw new IllegalStateException("The conversion of payment " + id + " was already recorded");
+        }
+        this.conversion = Objects.requireNonNull(conversion, "conversion");
     }
 
     public void markSucceeded(String providerReference, Instant now) {
@@ -107,6 +117,8 @@ public final class Payment {
     public Money amount() { return amount; }
     public String paymentMethodToken() { return paymentMethodToken; }
     public String externalReference() { return externalReference; }
+    /** What the amount was worth in the default currency when the payment was created, or null if no rate was available. */
+    public Conversion conversion() { return conversion; }
     public PaymentStatus status() { return status; }
     public String providerReference() { return providerReference; }
     public String failureReason() { return failureReason; }

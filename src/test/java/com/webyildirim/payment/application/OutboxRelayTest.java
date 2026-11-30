@@ -25,7 +25,7 @@ class OutboxRelayTest {
     private final ScriptedProvider provider = new ScriptedProvider();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final RelaySettings settings = new RelaySettings(10, Duration.ofSeconds(30), Duration.ofSeconds(2), Duration.ofSeconds(60), 4);
-    private final PaymentService service = new PaymentService(payments, outbox, clock);
+    private final PaymentService service = new PaymentService(payments, outbox, TestRates.none(clock), clock);
     private final OutboxRelay relay = new OutboxRelay(new OutboxTransactions(outbox, payments), provider, settings, clock, meters);
 
     private Payment newPayment() {

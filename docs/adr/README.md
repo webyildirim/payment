@@ -13,3 +13,4 @@ One file per decision: the context, what was decided, and what it costs. An ADR 
 | [0007](0007-external-reference-and-lookup.md) | An external reference on the payment, and a lookup by it | 2026-11-30 |
 | [0008](0008-list-by-creation-time.md) | List payments by creation time | 2026-11-30 |
 | [0009](0009-cleanup-of-finished-outbox-rows.md) | Cleanup of finished outbox rows | 2026-11-30 |
+| [0010](0010-value-in-a-default-currency.md) | The value of a payment in a default currency | 2026-11-30 |
