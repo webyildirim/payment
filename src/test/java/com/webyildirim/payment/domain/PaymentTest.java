@@ -12,7 +12,7 @@ class PaymentTest {
     private static final Instant T1 = T0.plusSeconds(5);
 
     private static Payment newPayment() {
-        return Payment.create(PaymentId.newId(), Money.of("25.00", "EUR"), "tok_visa", T0);
+        return Payment.create(PaymentId.newId(), Money.of("25.00", "EUR"), "tok_visa", null, T0);
     }
 
     @Test
@@ -24,9 +24,9 @@ class PaymentTest {
 
     @Test
     void zero_or_negative_amounts_are_not_payments() {
-        assertThatThrownBy(() -> Payment.create(PaymentId.newId(), Money.of("0", "EUR"), "tok", T0))
+        assertThatThrownBy(() -> Payment.create(PaymentId.newId(), Money.of("0", "EUR"), "tok", null, T0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Payment.create(PaymentId.newId(), Money.of("-1", "EUR"), "tok", T0))
+        assertThatThrownBy(() -> Payment.create(PaymentId.newId(), Money.of("-1", "EUR"), "tok", null, T0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -74,5 +74,24 @@ class PaymentTest {
         payment.requestRefund(T1);
         payment.markRefunded(T1);
         assertThat(payment.status()).isEqualTo(PaymentStatus.REFUNDED);
+    }
+
+    @Test
+    void a_payment_can_carry_the_merchants_order_reference() {
+        Payment payment = Payment.create(PaymentId.newId(), Money.of("25.00", "EUR"), "tok_visa", "ORD-2026-0001", T0);
+
+        assertThat(payment.externalReference()).isEqualTo("ORD-2026-0001");
+        assertThat(newPayment().externalReference()).isNull();
+    }
+
+    @Test
+    void an_external_reference_must_be_1_to_100_printable_ascii_characters() {
+        for (String bad : new String[] {"", " ", "has space", "tab\there", "caf\u00e9", "x".repeat(101)}) {
+            assertThatThrownBy(() -> Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", bad, T0))
+                    .as("reference [%s]", bad)
+                    .isInstanceOf(InvalidPaymentException.class);
+        }
+        assertThat(Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", "x".repeat(100), T0).externalReference())
+                .hasSize(100);
     }
 }

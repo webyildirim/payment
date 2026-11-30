@@ -104,4 +104,89 @@ class PaymentResourceIT {
                 .contentType(PROBLEM)
                 .body("detail", nullValue());
     }
+
+    private static String newPaymentWithReference(String reference) {
+        return given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                .body("{\"amount\": \"10.00\", \"currency\": \"EUR\", \"paymentMethodToken\": \"tok_visa\", \"externalReference\": \"" + reference + "\"}")
+                .when().post("/payments")
+                .then().statusCode(201)
+                .body("externalReference", equalTo(reference))
+                .extract().path("id");
+    }
+
+    @Test
+    void a_payment_created_with_a_reference_shows_it_and_is_found_by_it() {
+        String ref = "ORD-" + java.util.UUID.randomUUID();
+        String first = newPaymentWithReference(ref);
+        String second = newPaymentWithReference(ref);
+
+        given().when().get("/payments/" + first)
+                .then().statusCode(200).body("externalReference", equalTo(ref));
+        given().queryParam("externalReference", ref)
+                .when().get("/payments")
+                .then().statusCode(200)
+                .body("items.size()", equalTo(2))
+                .body("items.id", org.hamcrest.Matchers.containsInAnyOrder(first, second))
+                .body("page", equalTo(0))
+                .body("size", equalTo(50))
+                .body("hasNext", equalTo(false));
+    }
+
+    @Test
+    void paging_by_size_reports_hasNext() {
+        String ref = "ORD-" + java.util.UUID.randomUUID();
+        newPaymentWithReference(ref);
+        newPaymentWithReference(ref);
+        newPaymentWithReference(ref);
+
+        given().queryParam("externalReference", ref).queryParam("size", 2)
+                .when().get("/payments")
+                .then().statusCode(200).body("items.size()", equalTo(2)).body("hasNext", equalTo(true));
+        given().queryParam("externalReference", ref).queryParam("size", 2).queryParam("page", 1)
+                .when().get("/payments")
+                .then().statusCode(200).body("items.size()", equalTo(1)).body("hasNext", equalTo(false));
+    }
+
+    @Test
+    void an_unknown_reference_is_an_empty_page_not_a_404() {
+        given().queryParam("externalReference", "NO-SUCH-" + java.util.UUID.randomUUID())
+                .when().get("/payments")
+                .then().statusCode(200).body("items.size()", equalTo(0)).body("hasNext", equalTo(false));
+    }
+
+    @Test
+    void the_list_needs_a_reference_and_sane_paging() {
+        given().when().get("/payments")
+                .then().statusCode(400).contentType(PROBLEM)
+                .body("type", equalTo("urn:problem:validation"))
+                .body("errors.field", org.hamcrest.Matchers.hasItem("externalReference"));
+        given().queryParam("externalReference", "ORD-1").queryParam("size", 0).when().get("/payments")
+                .then().statusCode(400).body("errors.field", org.hamcrest.Matchers.hasItem("size"));
+        given().queryParam("externalReference", "ORD-1").queryParam("size", 101).when().get("/payments")
+                .then().statusCode(400).body("errors.field", org.hamcrest.Matchers.hasItem("size"));
+        given().queryParam("externalReference", "ORD-1").queryParam("page", -1).when().get("/payments")
+                .then().statusCode(400).body("errors.field", org.hamcrest.Matchers.hasItem("page"));
+    }
+
+    @Test
+    void a_reference_with_a_space_or_over_100_characters_is_a_400_on_create() {
+        for (String bad : new String[] {"has space", "x".repeat(101)}) {
+            given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                    .body("{\"amount\": \"10.00\", \"currency\": \"EUR\", \"paymentMethodToken\": \"tok_visa\", \"externalReference\": \"" + bad + "\"}")
+                    .when().post("/payments")
+                    .then().statusCode(400).contentType(PROBLEM)
+                    .body("errors.field", org.hamcrest.Matchers.hasItem("externalReference"));
+        }
+    }
+
+    @Test
+    void the_same_key_with_another_reference_is_422() {
+        String key = java.util.UUID.randomUUID().toString();
+        String body = "{\"amount\": \"10.00\", \"currency\": \"EUR\", \"paymentMethodToken\": \"tok_visa\", \"externalReference\": \"%s\"}";
+        given().contentType(ContentType.JSON).header("Idempotency-Key", key).body(body.formatted("ORD-A"))
+                .when().post("/payments").then().statusCode(201);
+        given().contentType(ContentType.JSON).header("Idempotency-Key", key).body(body.formatted("ORD-B"))
+                .when().post("/payments")
+                .then().statusCode(422).body("type", equalTo("urn:problem:idempotency-key-reused"));
+    }
 }

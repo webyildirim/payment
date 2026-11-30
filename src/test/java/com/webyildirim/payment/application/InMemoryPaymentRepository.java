@@ -3,7 +3,9 @@ package com.webyildirim.payment.application;
 import com.webyildirim.payment.application.port.PaymentRepository;
 import com.webyildirim.payment.domain.Payment;
 import com.webyildirim.payment.domain.PaymentId;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -41,6 +43,15 @@ public class InMemoryPaymentRepository implements PaymentRepository {
     @Override
     public synchronized Optional<KeyedPayment> findByIdempotencyKey(IdempotencyKey key) {
         return Optional.ofNullable(byKey.get(key));
+    }
+
+    @Override
+    public synchronized List<Payment> findByExternalReference(String externalReference, int offset, int limit) {
+        // Same order as the real query: newest first, ties by id, so that paging is stable.
+        return byId.values().stream()
+                .filter(p -> externalReference.equals(p.externalReference()))
+                .sorted(Comparator.comparing(Payment::createdAt).thenComparing(p -> p.id().value()).reversed())
+                .skip(offset).limit(limit).toList();
     }
 
     public synchronized int size() {

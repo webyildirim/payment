@@ -9,6 +9,7 @@ import com.webyildirim.payment.domain.PaymentStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
+import java.util.List;
 
 /** The use cases a client can call. Each public method is one transaction. */
 @ApplicationScoped
@@ -40,7 +41,7 @@ public class PaymentService {
             return replay(key, existing.get(), fingerprint);
         }
 
-        Payment payment = Payment.create(PaymentId.newId(), command.amount(), command.paymentMethodToken(), clock.instant());
+        Payment payment = Payment.create(PaymentId.newId(), command.amount(), command.paymentMethodToken(), command.externalReference(), clock.instant());
         if (payments.addIfKeyIsNew(payment, key, fingerprint)) {
             outbox.enqueue(payment.id(), Operation.CHARGE, payment.createdAt());
             return new CreatePaymentResult(payment, false);
@@ -72,6 +73,18 @@ public class PaymentService {
 
     /** @param requested false when a refund was already under way or done and nothing new was queued. */
     public record RefundResult(Payment payment, boolean requested) {}
+
+    /**
+     * One page of the payments that carry this external reference, newest first. A merchant uses it to find
+     * the attempts that belong to one order. Asks the repository for one row more than a page to learn
+     * whether another page exists without counting the whole result.
+     */
+    @Transactional
+    public PaymentPage findByExternalReference(String externalReference, int page, int size) {
+        List<Payment> rows = payments.findByExternalReference(externalReference, page * size, size + 1);
+        boolean hasNext = rows.size() > size;
+        return new PaymentPage(hasNext ? rows.subList(0, size) : rows, page, size, hasNext);
+    }
 
     @Transactional
     public Payment get(PaymentId id) {

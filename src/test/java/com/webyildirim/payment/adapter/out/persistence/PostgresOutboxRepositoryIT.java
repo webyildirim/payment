@@ -37,7 +37,7 @@ class PostgresOutboxRepositoryIT {
     PaymentRepository payments;
 
     private PaymentId queuedPayment(Instant due) {
-        Payment p = Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", Instant.parse("2026-01-01T00:00:00Z"));
+        Payment p = Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", null, Instant.parse("2026-01-01T00:00:00Z"));
         QuarkusTransaction.requiringNew().run(() -> {
             payments.addIfKeyIsNew(p, new IdempotencyKey(UUID.randomUUID().toString()), "fp");
             outbox.enqueue(p.id(), Operation.CHARGE, due);

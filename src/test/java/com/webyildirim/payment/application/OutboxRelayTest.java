@@ -30,7 +30,7 @@ class OutboxRelayTest {
 
     private Payment newPayment() {
         return service.create(new IdempotencyKey("k-" + System.nanoTime()),
-                new CreatePaymentCommand(Money.of("20.00", "EUR"), "tok_visa")).payment();
+                new CreatePaymentCommand(Money.of("20.00", "EUR"), "tok_visa", null)).payment();
     }
 
     private PaymentStatus statusOf(Payment p) {

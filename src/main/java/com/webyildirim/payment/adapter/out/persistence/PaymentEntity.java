@@ -34,6 +34,9 @@ public class PaymentEntity extends PanacheEntityBase {
     @Column(nullable = false, length = 20)
     public PaymentStatus status;
 
+    @Column(name = "external_reference", length = 100)
+    public String externalReference;
+
     @Column(name = "provider_reference", length = 100)
     public String providerReference;
 

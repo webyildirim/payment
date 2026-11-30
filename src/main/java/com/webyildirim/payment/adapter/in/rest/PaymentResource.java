@@ -9,6 +9,12 @@ import com.webyildirim.payment.domain.Money;
 import com.webyildirim.payment.domain.Payment;
 import com.webyildirim.payment.domain.PaymentId;
 import jakarta.validation.Valid;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.DefaultValue;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -46,7 +52,7 @@ public class PaymentResource {
         IdempotencyKey key = new IdempotencyKey(idempotencyKey);
         Money amount = Money.of(request.amount(), request.currency());
 
-        CreatePaymentResult result = service.create(key, new CreatePaymentCommand(amount, request.paymentMethodToken()));
+        CreatePaymentResult result = service.create(key, new CreatePaymentCommand(amount, request.paymentMethodToken(), request.externalReference()));
 
         Payment payment = result.payment();
         Response.ResponseBuilder response = result.replayed()
@@ -66,6 +72,19 @@ public class PaymentResource {
         PaymentService.RefundResult result = service.requestRefund(new PaymentId(id));
         Response.ResponseBuilder response = result.requested() ? Response.accepted() : Response.ok();
         return response.entity(PaymentResponse.from(result.payment())).build();
+    }
+
+    /**
+     * The payments that carry one external reference, newest first. The reference is required for now: it is
+     * the only filter there is. Paging is by {@code page} (zero based) and {@code size} (1 to 100).
+     */
+    @GET
+    public PaymentListResponse list(
+            @QueryParam("externalReference") @NotBlank
+            @Pattern(regexp = "[!-~]{1,100}", message = "must be 1 to 100 printable ASCII characters") String externalReference,
+            @QueryParam("page") @DefaultValue("0") @Min(0) int page,
+            @QueryParam("size") @DefaultValue("50") @Min(1) @Max(100) int size) {
+        return PaymentListResponse.from(service.findByExternalReference(externalReference, page, size));
     }
 
     @GET
