@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.webyildirim.payment.application.IdempotencyKey;
+import com.webyildirim.payment.application.PaymentFilter;
 import com.webyildirim.payment.application.port.PaymentRepository;
 import com.webyildirim.payment.domain.Money;
 import com.webyildirim.payment.domain.Payment;
@@ -146,9 +147,9 @@ class PostgresPaymentRepositoryIT {
         store(longerRef);
         store(noRef);
 
-        var firstPage = QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 0, 2));
-        var secondPage = QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 2, 2));
-        var all = QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 0, 10));
+        var firstPage = QuarkusTransaction.requiringNew().call(() -> repository.search(PaymentFilter.byReference(ref), 0, 2));
+        var secondPage = QuarkusTransaction.requiringNew().call(() -> repository.search(PaymentFilter.byReference(ref), 2, 2));
+        var all = QuarkusTransaction.requiringNew().call(() -> repository.search(PaymentFilter.byReference(ref), 0, 10));
 
         assertThat(firstPage).extracting(Payment::id).containsExactly(newest.id(), middle.id());
         assertThat(secondPage).extracting(Payment::id).containsExactly(oldest.id());
@@ -161,6 +162,44 @@ class PostgresPaymentRepositoryIT {
         store(Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", ref, T0));
         store(Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", ref, T0));
 
-        assertThat(QuarkusTransaction.requiringNew().call(() -> repository.findByExternalReference(ref, 0, 10))).hasSize(2);
+        assertThat(QuarkusTransaction.requiringNew().call(() -> repository.search(PaymentFilter.byReference(ref), 0, 10))).hasSize(2);
+    }
+
+    @Test
+    void a_date_range_is_inclusive_at_the_start_exclusive_at_the_end_and_newest_first() {
+        // A window in the far future that no other test uses, different on every run.
+        Instant base = Instant.parse("2040-01-01T00:00:00Z")
+                .plusSeconds(Math.floorMod(java.util.UUID.randomUUID().getMostSignificantBits(), 100_000_000L) * 100);
+        Payment atStart = Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", null, base);
+        Payment inside = Payment.create(PaymentId.newId(), Money.of("2", "EUR"), "tok", null, base.plusSeconds(50));
+        Payment atEnd = Payment.create(PaymentId.newId(), Money.of("3", "EUR"), "tok", null, base.plusSeconds(100));
+        Payment before = Payment.create(PaymentId.newId(), Money.of("4", "EUR"), "tok", null, base.minusSeconds(1));
+        store(inside);
+        store(atEnd);
+        store(before);
+        store(atStart);
+
+        var window = QuarkusTransaction.requiringNew().call(() ->
+                repository.search(new PaymentFilter(null, base, base.plusSeconds(100)), 0, 10));
+
+        assertThat(window).extracting(Payment::id).containsExactly(inside.id(), atStart.id());
+    }
+
+    @Test
+    void a_reference_and_a_range_have_to_match_together() {
+        Instant base = Instant.parse("2041-01-01T00:00:00Z")
+                .plusSeconds(Math.floorMod(java.util.UUID.randomUUID().getMostSignificantBits(), 100_000_000L) * 100);
+        String ref = "ORD-" + java.util.UUID.randomUUID();
+        Payment match = Payment.create(PaymentId.newId(), Money.of("1", "EUR"), "tok", ref, base.plusSeconds(10));
+        Payment outsideRange = Payment.create(PaymentId.newId(), Money.of("2", "EUR"), "tok", ref, base.plusSeconds(500));
+        Payment otherRef = Payment.create(PaymentId.newId(), Money.of("3", "EUR"), "tok", ref + "X", base.plusSeconds(10));
+        store(match);
+        store(outsideRange);
+        store(otherRef);
+
+        var found = QuarkusTransaction.requiringNew().call(() ->
+                repository.search(new PaymentFilter(ref, base, base.plusSeconds(100)), 0, 10));
+
+        assertThat(found).extracting(Payment::id).containsExactly(match.id());
     }
 }

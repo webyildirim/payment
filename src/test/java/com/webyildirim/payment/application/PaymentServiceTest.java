@@ -186,10 +186,10 @@ class PaymentServiceTest {
         service.create(new IdempotencyKey("b1"), withReference("ORD-2"));
         service.create(new IdempotencyKey("c1"), TEN_EURO);
 
-        assertThat(service.findByExternalReference("ORD-1", 0, 10).items()).hasSize(2)
+        assertThat(service.search(PaymentFilter.byReference("ORD-1"), 0, 10).items()).hasSize(2)
                 .allSatisfy(p -> assertThat(p.externalReference()).isEqualTo("ORD-1"));
-        assertThat(service.findByExternalReference("ORD-3", 0, 10).items()).isEmpty();
-        assertThat(service.findByExternalReference("ORD-3", 0, 10).hasNext()).isFalse();
+        assertThat(service.search(PaymentFilter.byReference("ORD-3"), 0, 10).items()).isEmpty();
+        assertThat(service.search(PaymentFilter.byReference("ORD-3"), 0, 10).hasNext()).isFalse();
     }
 
     @Test
@@ -198,9 +198,9 @@ class PaymentServiceTest {
             service.create(new IdempotencyKey("k" + i), withReference("ORD-1"));
         }
 
-        PaymentPage first = service.findByExternalReference("ORD-1", 0, 2);
-        PaymentPage second = service.findByExternalReference("ORD-1", 1, 2);
-        PaymentPage third = service.findByExternalReference("ORD-1", 2, 2);
+        PaymentPage first = service.search(PaymentFilter.byReference("ORD-1"), 0, 2);
+        PaymentPage second = service.search(PaymentFilter.byReference("ORD-1"), 1, 2);
+        PaymentPage third = service.search(PaymentFilter.byReference("ORD-1"), 2, 2);
 
         assertThat(first.items()).hasSize(2);
         assertThat(first.hasNext()).isTrue();
@@ -217,7 +217,7 @@ class PaymentServiceTest {
         service.create(new IdempotencyKey("k1"), withReference("ORD-1"));
         service.create(new IdempotencyKey("k2"), withReference("ORD-1"));
 
-        PaymentPage page = service.findByExternalReference("ORD-1", 0, 2);
+        PaymentPage page = service.search(PaymentFilter.byReference("ORD-1"), 0, 2);
 
         assertThat(page.items()).hasSize(2);
         assertThat(page.hasNext()).isFalse();
