@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "payment.fullname" . }}
+  labels:
+    {{- include "payment.labels" . | nindent 4 }}
+data:
+  PAYMENT_RELAY_INTERVAL: {{ .Values.relay.interval | quote }}
+  PAYMENT_RELAY_BATCH_SIZE: {{ .Values.relay.batchSize | quote }}
+  PAYMENT_RELAY_LEASE: {{ .Values.relay.lease | quote }}
+  PAYMENT_RELAY_FIRST_RETRY_DELAY: {{ .Values.relay.firstRetryDelay | quote }}
+  PAYMENT_RELAY_MAX_RETRY_DELAY: {{ .Values.relay.maxRetryDelay | quote }}
+  PAYMENT_RELAY_MAX_ATTEMPTS: {{ .Values.relay.maxAttempts | quote }}
