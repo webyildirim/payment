@@ -219,4 +219,37 @@ class PaymentResourceIT {
                 .when().get("/payments")
                 .then().statusCode(400).body("errors.field", org.hamcrest.Matchers.hasItem("createdTo"));
     }
+
+    @jakarta.inject.Inject
+    com.webyildirim.payment.application.ExchangeRates exchangeRates;
+
+    @Test
+    void a_payment_shows_its_value_in_the_default_currency() {
+        exchangeRates.refresh(); // the sandbox rates: 1 euro = 1.10 US dollars
+        var response = given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                .body("{\"amount\": \"110.00\", \"currency\": \"USD\", \"paymentMethodToken\": \"tok_visa\"}")
+                .when().post("/payments")
+                .then().statusCode(201)
+                .body("amount", equalTo("110.00"))
+                .body("amountInDefault", equalTo("100.00"))
+                .body("defaultCurrency", equalTo("EUR"))
+                .body("fxRate", equalTo("0.909090909091"))
+                .body("fxRateDate", notNullValue())
+                .extract();
+
+        given().when().get("/payments/" + response.path("id"))
+                .then().statusCode(200).body("amountInDefault", equalTo("100.00")).body("defaultCurrency", equalTo("EUR"));
+    }
+
+    @Test
+    void a_currency_without_a_rate_gives_a_payment_without_a_conversion_not_an_error() {
+        exchangeRates.refresh();
+        given().contentType(ContentType.JSON).header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                .body("{\"amount\": \"100\", \"currency\": \"ISK\", \"paymentMethodToken\": \"tok_visa\"}")
+                .when().post("/payments")
+                .then().statusCode(201)
+                .body("status", equalTo("PENDING"))
+                .body("amountInDefault", org.hamcrest.Matchers.nullValue())
+                .body("defaultCurrency", org.hamcrest.Matchers.nullValue());
+    }
 }

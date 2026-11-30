@@ -3,6 +3,7 @@ package com.webyildirim.payment.adapter.out.persistence;
 import com.webyildirim.payment.application.IdempotencyKey;
 import com.webyildirim.payment.application.PaymentFilter;
 import com.webyildirim.payment.application.port.PaymentRepository;
+import com.webyildirim.payment.domain.Conversion;
 import com.webyildirim.payment.domain.Money;
 import com.webyildirim.payment.domain.Payment;
 import com.webyildirim.payment.domain.PaymentId;
@@ -27,9 +28,11 @@ class PostgresPaymentRepository implements PaymentRepository, PanacheRepositoryB
     @Override
     public boolean addIfKeyIsNew(Payment payment, IdempotencyKey key, String requestFingerprint) {
         int inserted = getEntityManager().createNativeQuery("""
-                        INSERT INTO payment (id, amount, currency, payment_method_token, external_reference, status, provider_reference,
+                        INSERT INTO payment (id, amount, currency, payment_method_token, external_reference, default_currency, amount_in_default,
+                                             fx_rate, fx_rate_date, status, provider_reference,
                                              failure_reason, idempotency_key, request_fingerprint, created_at, updated_at, version)
-                        VALUES (:id, :amount, :currency, :token, :externalReference, :status, :providerReference,
+                        VALUES (:id, :amount, :currency, :token, :externalReference, :defaultCurrency, :amountInDefault,
+                                :fxRate, :fxRateDate, :status, :providerReference,
                                 :failureReason, :key, :fingerprint, :createdAt, :updatedAt, 0)
                         ON CONFLICT (idempotency_key) DO NOTHING
                         """)
@@ -38,6 +41,10 @@ class PostgresPaymentRepository implements PaymentRepository, PanacheRepositoryB
                 .setParameter("currency", payment.amount().currency().getCurrencyCode())
                 .setParameter("token", payment.paymentMethodToken())
                 .setParameter("externalReference", payment.externalReference())
+                .setParameter("defaultCurrency", payment.conversion() == null ? null : payment.conversion().amountInDefault().currency().getCurrencyCode())
+                .setParameter("amountInDefault", payment.conversion() == null ? null : payment.conversion().amountInDefault().amount())
+                .setParameter("fxRate", payment.conversion() == null ? null : payment.conversion().rate())
+                .setParameter("fxRateDate", payment.conversion() == null ? null : payment.conversion().rateDate())
                 .setParameter("status", payment.status().name())
                 .setParameter("providerReference", payment.providerReference())
                 .setParameter("failureReason", payment.failureReason())
@@ -92,12 +99,20 @@ class PostgresPaymentRepository implements PaymentRepository, PanacheRepositoryB
                 .list().stream().map(PostgresPaymentRepository::toDomain).toList();
     }
 
+    private static Conversion conversion(PaymentEntity e) {
+        if (e.defaultCurrency == null) {
+            return null;
+        }
+        return new Conversion(new Money(e.amountInDefault, Currency.getInstance(e.defaultCurrency)), e.fxRate, e.fxRateDate);
+    }
+
     static Payment toDomain(PaymentEntity e) {
         return Payment.restore(
                 new PaymentId(e.id),
                 new Money(e.amount, Currency.getInstance(e.currency)),
                 e.paymentMethodToken,
                 e.externalReference,
+                conversion(e),
                 e.status,
                 e.providerReference,
                 e.failureReason,

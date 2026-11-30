@@ -13,4 +13,5 @@
     <include file="db/changes/005-external-reference.xml"/>
     <include file="db/changes/006-created-at-index.xml"/>
     <include file="db/changes/007-outbox-done-index.xml"/>
+    <include file="db/changes/008-payment-conversion.xml"/>
 </databaseChangeLog>

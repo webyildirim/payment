@@ -39,6 +39,20 @@ public record Money(BigDecimal amount, Currency currency) {
         return new Money(new BigDecimal(amount), currency);
     }
 
+    /**
+     * An amount that was computed, not received: rounded to the currency's scale, half to even. The normal
+     * constructor refuses extra decimals because a payment must never be rounded silently. A converted
+     * amount has to be rounded, and it is only a figure for reporting (ADR-0010).
+     */
+    public static Money rounded(BigDecimal amount, Currency currency) {
+        Objects.requireNonNull(currency, "currency");
+        int scale = currency.getDefaultFractionDigits();
+        if (scale < 0) {
+            throw new InvalidPaymentException(currency + " has no minor unit and cannot be used for payments");
+        }
+        return new Money(Objects.requireNonNull(amount, "amount").setScale(scale, RoundingMode.HALF_EVEN), currency);
+    }
+
     public boolean isPositive() {
         return amount.signum() > 0;
     }
