@@ -134,6 +134,8 @@ Each one is a short ADR with the date and the reason, including what I gave up.
 6. [Provider calls go through a transactional outbox](docs/adr/0006-provider-calls-through-a-transactional-outbox.md)
 7. [An external reference on the payment, and a lookup by it](docs/adr/0007-external-reference-and-lookup.md)
 
+I also ran every query through `EXPLAIN ANALYZE` on a million rows: [the query review](docs/query-review.md).
+
 ## Tests
 
 ```
