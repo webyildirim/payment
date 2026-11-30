@@ -81,6 +81,12 @@ public class OutboxTransactions {
         return false;
     }
 
+    /** One batch of the cleanup, in its own short transaction so that a big backlog never becomes one big delete. */
+    @Transactional
+    public int deleteFinished(Instant cutoff, int limit) {
+        return outbox.deleteFinishedBefore(cutoff, limit);
+    }
+
     @Transactional
     public long countPending() {
         return outbox.countPending();

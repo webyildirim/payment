@@ -42,13 +42,13 @@ Three things worth knowing, none of them a bug:
 
 1. **A deep page on a busy reference costs more.** Page 199 of the 20,000-row reference takes 32 ms because Postgres sorts all matches to skip 19,900 of them. It grows linearly with the offset. At the sizes a normal order has (a handful of rows) it is irrelevant. If a lookup ever returns tens of thousands of rows, the answer is keyset paging on `(created_at, id)`, which ADR-0007 already names as the next step. An index would not help here.
 2. **The backlog gauge costs more exactly when things are bad.** Counting pending rows is cheap (0.3 ms) with a normal backlog and 13 ms with 200,000 pending, once per metrics scrape. At a 15 second scrape interval that is nothing. It would matter at millions of pending rows, and then estimating the count is better than counting it.
-3. **`payment_outbox.payment_id` has a foreign key and no index.** Nothing reads the outbox by payment id today (the relay claims by `next_attempt_at` and settles by outbox `id`), so it costs nothing now. It will matter the day a job deletes payments or outbox rows: every delete of a payment would scan the 118 MB outbox table to check the key. The cleanup job (issue 6) must be designed with that in mind: delete outbox rows first, and decide on an index on `(finished_at)` for rows that are not pending.
+3. **`payment_outbox.payment_id` has a foreign key and no index.** Nothing reads the outbox by payment id today (the relay claims by `next_attempt_at` and settles by outbox `id`), so it costs nothing now. It will matter the day a job deletes payments or outbox rows: every delete of a payment would scan the 118 MB outbox table to check the key. The cleanup job that was added afterwards (ADR-0009) deletes only outbox rows, never payments, so it does not hit this, and it has its own index on `finished_at` for finished rows. A job that deleted payments would need an index on `payment_outbox.payment_id` first.
 
 Sizes, for the record: `payment_idempotency_key_uq` is the biggest index at 113 MB, because the key is a long text. `payment_external_reference_idx` is 20 MB for the 30% of rows that have a reference. `payment_outbox_due_idx` is 5.6 MB even with 200,000 pending rows, which is what a partial index buys.
 
 ## What I did not measure
 
 - Concurrency. These are single statements on a quiet database, not a load test. The outbox claim under several pollers is covered for correctness by `PostgresOutboxRepositoryIT`, not for throughput.
-- Write throughput and autovacuum. `DONE` outbox rows stay in the table; how the table behaves after months of churn depends on the cleanup job that does not exist yet.
+- Write throughput and autovacuum. `DONE` outbox rows now leave the table through the cleanup job (ADR-0009, index `payment_outbox_done_idx`), added after this review and not measured here; how the table behaves after months of churn is still open.
 - A cold cache. Everything above ran on warm pages.
 - Date-range lists. They were added after this review (issue 13, ADR-0008, index `payment_created_at_idx`) and are not measured here.

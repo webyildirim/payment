@@ -104,6 +104,24 @@ class PostgresOutboxRepository implements OutboxRepository {
                 .executeUpdate();
     }
 
+    /** SKIP LOCKED for the same reason as the claim: a second replica cleaning at the same moment steps over these rows. */
+    @Override
+    public int deleteFinishedBefore(Instant cutoff, int limit) {
+        return em.createNativeQuery("""
+                        DELETE FROM payment_outbox
+                         WHERE id IN (SELECT id
+                                        FROM payment_outbox
+                                       WHERE status = 'DONE'
+                                         AND finished_at < :cutoff
+                                       ORDER BY finished_at
+                                       LIMIT :limit
+                                         FOR UPDATE SKIP LOCKED)
+                        """)
+                .setParameter("cutoff", cutoff)
+                .setParameter("limit", limit)
+                .executeUpdate();
+    }
+
     @Override
     public long countPending() {
         return ((Number) em.createNativeQuery("SELECT count(*) FROM payment_outbox WHERE status = 'PENDING'")

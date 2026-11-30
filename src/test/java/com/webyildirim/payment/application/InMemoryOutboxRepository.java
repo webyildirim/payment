@@ -19,6 +19,7 @@ public class InMemoryOutboxRepository implements OutboxRepository {
         public int attempts;
         public Instant nextAttemptAt;
         public Instant lockedUntil;
+        public Instant finishedAt;
         public String lastError;
 
         Row(long id, PaymentId paymentId, Operation operation, Instant now) {
@@ -30,10 +31,11 @@ public class InMemoryOutboxRepository implements OutboxRepository {
     }
 
     private final List<Row> rows = new ArrayList<>();
+    private long nextId = 1;
 
     @Override
     public synchronized void enqueue(PaymentId paymentId, Operation operation, Instant now) {
-        rows.add(new Row(rows.size() + 1, paymentId, operation, now));
+        rows.add(new Row(nextId++, paymentId, operation, now));
     }
 
     @Override
@@ -53,6 +55,7 @@ public class InMemoryOutboxRepository implements OutboxRepository {
     public synchronized void markDone(long taskId, Instant now) {
         Row r = row(taskId);
         r.status = "DONE";
+        r.finishedAt = now;
         r.lockedUntil = null;
     }
 
@@ -72,6 +75,22 @@ public class InMemoryOutboxRepository implements OutboxRepository {
         r.attempts = attempts;
         r.lastError = error;
         r.lockedUntil = null;
+    }
+
+    /** Last values the cleanup asked with, so that a test can see what the cleanup passed on. */
+    public Instant lastCutoff;
+    public int deleteCalls;
+
+    @Override
+    public synchronized int deleteFinishedBefore(Instant cutoff, int limit) {
+        lastCutoff = cutoff;
+        deleteCalls++;
+        List<Row> victims = rows.stream()
+                .filter(r -> r.status.equals("DONE") && r.finishedAt != null && r.finishedAt.isBefore(cutoff))
+                .sorted(Comparator.comparing(r -> r.finishedAt))
+                .limit(limit).toList();
+        rows.removeAll(victims);
+        return victims.size();
     }
 
     @Override

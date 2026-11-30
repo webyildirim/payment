@@ -26,5 +26,13 @@ public interface OutboxRepository {
 
     long countPending();
 
+    /**
+     * Deletes up to {@code limit} finished tasks (status DONE) that finished before {@code cutoff}, oldest
+     * first, and returns how many it deleted. Pending tasks and tasks that were given up on are never
+     * touched: the first still have work to do, the second need a human. Two cleaners running at the same
+     * time must not wait for each other.
+     */
+    int deleteFinishedBefore(Instant cutoff, int limit);
+
     record Task(long id, PaymentId paymentId, Operation operation, int attempts) {}
 }
