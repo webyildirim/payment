@@ -1,0 +1,112 @@
+# There is no published image yet. Build one from the Dockerfile in the repository root, push
+# it to a registry you control and set the repository here.
+image:
+  repository: ""   # required, for example registry.example.com/payment
+  tag: ""          # defaults to the chart appVersion; never "latest"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Two replicas are safe: the outbox pollers claim rows with FOR UPDATE SKIP LOCKED and skip
+# each other's rows (ADR-0006). A second replica also keeps the service up during a rollout.
+replicaCount: 2
+
+# The service reads DB_URL, DB_USER and DB_PASSWORD from the environment. This chart never holds
+# them: create the Secret yourself (or with your secret operator) and name it here.
+database:
+  existingSecret: ""   # required
+  urlKey: DB_URL
+  userKey: DB_USER
+  passwordKey: DB_PASSWORD
+
+# Outbox relay (ADR-0006). The defaults equal src/main/resources/application.properties.
+# Each key becomes an env var: payment.relay.batch-size is PAYMENT_RELAY_BATCH_SIZE.
+relay:
+  interval: 1s
+  batchSize: 20
+  # Must be longer than your slowest provider call, or two pollers can call the provider for the same payment.
+  lease: 30s
+  firstRetryDelay: 2s
+  maxRetryDelay: 5m
+  maxAttempts: 10
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+# The service has no authentication (ADR-0002). Keep this off unless a gateway that handles
+# identity sits in front of it.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: payment.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 80
+
+# Plain prometheus.io/* pod annotations for scrapers that use them. No CRDs.
+metrics:
+  podAnnotations: false
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+# The image runs as the numeric user 1001 (Dockerfile). The JVM needs a writable /tmp, which
+# is an emptyDir so that the root filesystem can stay read-only.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Liquibase migrates at start and the JVM is slow to warm up, so the startup probe allows 150 s
+# before liveness takes over.
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 768Mi
+
+startupProbe:
+  failureThreshold: 30
+  periodSeconds: 5
+livenessProbe:
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+readinessProbe:
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Extra environment variables as a list of EnvVar objects.
+extraEnv: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

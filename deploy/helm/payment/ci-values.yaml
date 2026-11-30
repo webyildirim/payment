@@ -1,0 +1,11 @@
+# Values for CI rendering only. The Secret name is a placeholder; nothing is applied.
+image:
+  repository: registry.example.com/payment
+database:
+  existingSecret: payment-db
+ingress:
+  enabled: true
+autoscaling:
+  enabled: true
+metrics:
+  podAnnotations: true

@@ -1,0 +1,11 @@
+apiVersion: v2
+name: payment
+description: Payment service (reference implementation) with its transactional outbox relay.
+type: application
+version: 0.1.0
+# The tag of the container image. There is no published image yet, so this is the version in pom.xml.
+appVersion: "0.2.0-SNAPSHOT"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/webyildirim/payment
+sources:
+  - https://github.com/webyildirim/payment

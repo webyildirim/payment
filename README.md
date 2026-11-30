@@ -35,6 +35,8 @@ curl -i -X POST localhost:8080/payments \
 
 You get `201` and status `PENDING`. A second later `GET /payments/{id}` shows `SUCCEEDED`. Send the same request again and you get `200` with the same payment, not a second charge.
 
+To run it on Kubernetes, see the [Helm chart](deploy/helm/payment/README.md).
+
 If you only kept your own order number, ask for the payments that carry it:
 
 ```

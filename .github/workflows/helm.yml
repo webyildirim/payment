@@ -1,0 +1,48 @@
+name: helm
+
+on:
+  pull_request:
+    paths:
+      - "deploy/helm/**"
+      - ".github/workflows/helm.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/helm/**"
+      - ".github/workflows/helm.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  helm-lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      KUBECONFORM_VERSION: v0.6.7
+      # SHA256 of kubeconform-linux-amd64.tar.gz, from the CHECKSUMS file of that release.
+      KUBECONFORM_SHA256: 95f14e87aa28c09d5941f11bd024c1d02fdc0303ccaa23f61cef67bc92619d73
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint
+        # The runner image ships helm. The CI values name a placeholder Secret and image.
+        run: helm lint deploy/helm/payment --strict -f deploy/helm/payment/ci-values.yaml
+
+      - name: Render
+        run: helm template payment deploy/helm/payment -f deploy/helm/payment/ci-values.yaml > rendered.yaml
+
+      - name: Install kubeconform
+        run: |
+          curl -sfL -o kubeconform.tar.gz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum --check
+          tar -xzf kubeconform.tar.gz kubeconform
+
+      - name: Validate against Kubernetes schemas
+        run: ./kubeconform -strict -summary -kubernetes-version 1.30.0 rendered.yaml
