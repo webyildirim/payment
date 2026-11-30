@@ -47,6 +47,44 @@ The sandbox provider reacts to the card token, the way provider test cards do: `
 
 Every error is `application/problem+json` (RFC 9457) with a stable `type` such as `urn:problem:idempotency-key-reused`.
 
+## Errors
+
+Switch on `type`, not on `title` or `detail`: the type is stable, the text is for humans and may change.
+
+| `type` | Status | When |
+|---|---|---|
+| `urn:problem:validation` | 400 | A field is missing or malformed. The `errors` array names each field. |
+| `urn:problem:idempotency-key-invalid` | 400 | `Idempotency-Key` is missing, empty, longer than 100 characters, or not printable ASCII. |
+| `urn:problem:payment-not-found` | 404 | No payment with that id. |
+| `urn:problem:illegal-transition` | 409 | The payment is not in a state that allows this, for example refunding a payment that has not succeeded. |
+| `urn:problem:invalid-payment` | 422 | The request parses but is not a valid payment: an amount that is zero, negative or has too many decimals, an unknown currency (or one without a minor unit), or an empty payment method token. |
+| `urn:problem:idempotency-key-reused` | 422 | The same `Idempotency-Key` came with a different request body. |
+| `about:blank` | as sent | An error from the framework itself, such as broken JSON (400), an unknown path (404) or a wrong content type (415). The status is in the body. |
+| `urn:problem:internal` | 500 | Something unexpected. The details are in the log, never in the response. |
+
+## Configuration
+
+In development and tests there is nothing to configure: Quarkus starts a throwaway Postgres. In production the service needs three variables.
+
+| Variable | What it is |
+|---|---|
+| `DB_URL` | JDBC URL of the Postgres database, for example `jdbc:postgresql://db:5432/payment`. |
+| `DB_USER` | Database user. |
+| `DB_PASSWORD` | Database password. |
+
+The outbox poller (see "How it is built") has defaults that suit a single replica. Every setting can be overridden with an environment variable: upper case, dots and dashes become underscores (`payment.relay.batch-size` is `PAYMENT_RELAY_BATCH_SIZE`).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `payment.relay.interval` | `1s` | How often each replica looks for due rows. |
+| `payment.relay.batch-size` | `20` | How many rows one poll claims. |
+| `payment.relay.lease` | `30s` | How long a claimed row belongs to the poller that took it. It must be longer than your slowest provider call, or two pollers can call the provider for the same payment. |
+| `payment.relay.first-retry-delay` | `2s` | Wait after the first attempt that got no answer. It doubles each time. |
+| `payment.relay.max-retry-delay` | `5m` | The cap for that doubling. |
+| `payment.relay.max-attempts` | `10` | After this many attempts without an answer the row is marked dead, the payment stays `PENDING`, and `payment.outbox.dead` goes up. |
+
+The HTTP port is 8080 (`quarkus.http.port`).
+
 ## How it is built
 
 A payment moves through a small state machine:
