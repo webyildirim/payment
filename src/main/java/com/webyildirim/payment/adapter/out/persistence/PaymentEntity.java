@@ -40,6 +40,12 @@ public class PaymentEntity extends PanacheEntityBase {
     @Column(name = "failure_reason", length = 200)
     public String failureReason;
 
+    @Column(name = "idempotency_key", length = 100)
+    public String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 64)
+    public String requestFingerprint;
+
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
 

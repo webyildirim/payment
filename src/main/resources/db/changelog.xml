@@ -7,4 +7,5 @@
 
     <!-- One file per change. Never edit a file that has run somewhere; add a new one. -->
     <include file="db/changes/001-payment.xml"/>
+    <include file="db/changes/002-idempotency-key.xml"/>
 </databaseChangeLog>
