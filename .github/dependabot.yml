@@ -1,0 +1,14 @@
+# Weekly pull requests for outdated dependencies and GitHub Actions. Security fixes are separate and
+# immediate (Dependabot security updates are switched on in the repository settings).
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
