@@ -1,6 +1,6 @@
 package com.webyildirim.payment;
 
-import static io.restassured.RestAssured.given;
+import static com.webyildirim.payment.TestTokens.given;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.webyildirim.payment.application.OutboxRelay;

@@ -60,7 +60,21 @@ The sandbox provider reacts to the card token, the way provider test cards do: `
 | `GET /q/health` | Liveness and readiness, including the database. |
 | `GET /q/metrics` | Prometheus metrics. |
 
-Every error is `application/problem+json` (RFC 9457) with a stable `type` such as `urn:problem:idempotency-key-reused`.
+Every error the service itself produces is `application/problem+json` (RFC 9457) with a stable `type` such as `urn:problem:idempotency-key-reused`. The two exceptions are 401 and 403: they come from the security layer before the REST code runs and carry the standard status and headers, with no body.
+
+## Security
+
+Every endpoint except the health checks and the metrics needs a bearer token from an OIDC identity provider: `Authorization: Bearer <token>`. The service checks the token's signature, its expiry, its issuer and its audience; it never issues tokens. There are three permissions, and a token carries the ones its client needs:
+
+| Permission | Allows |
+|---|---|
+| `payments:read` | `GET /payments`, `GET /payments/{id}` |
+| `payments:write` | `POST /payments` |
+| `payments:refund` | `POST /payments/{id}/refund` |
+
+A checkout can create payments without being able to read them, and a reporting tool can read without being able to charge. **401** means the service does not know who is asking (no token, an expired one, one from another issuer or audience, a bad signature); **403** means it knows, and the answer is no. A bad token is never a 403.
+
+`./mvnw quarkus:dev` and `docker compose up` run without authentication so that the examples above work as written. Nothing else does: in production the service refuses to start without `OIDC_ISSUER_URL` and `OIDC_AUDIENCE`. The names of the permissions and where the token keeps its roles are settings, so they can match the groups your identity provider already has (see Configuration). [ADR-0011](docs/adr/0011-oidc-bearer-tokens-and-permissions.md) says what is not done, such as an IP blocklist, which belongs at the gateway.
 
 ## Errors
 
@@ -79,13 +93,15 @@ Switch on `type`, not on `title` or `detail`: the type is stable, the text is fo
 
 ## Configuration
 
-In development and tests there is nothing to configure: Quarkus starts a throwaway Postgres. In production the service needs three variables.
+In development and tests there is nothing to configure: Quarkus starts a throwaway Postgres. In production the service needs five variables.
 
 | Variable | What it is |
 |---|---|
 | `DB_URL` | JDBC URL of the Postgres database, for example `jdbc:postgresql://db:5432/payment`. |
 | `DB_USER` | Database user. |
 | `DB_PASSWORD` | Database password. |
+| `OIDC_ISSUER_URL` | The identity provider's issuer URL. The service fetches the keys it verifies tokens with from its discovery document. No default: it does not start without it. |
+| `OIDC_AUDIENCE` | The audience a token must have been issued for. No default either. |
 
 The outbox poller (see "How it is built") has defaults that suit a single replica. Every setting can be overridden with an environment variable: upper case, dots and dashes become underscores (`payment.relay.batch-size` is `PAYMENT_RELAY_BATCH_SIZE`).
 
@@ -115,6 +131,15 @@ Every payment is also expressed in a default currency, for reporting (ADR-0010).
 | `payment.fx.ecb-url` | the ECB's daily file | Where the rates come from. |
 | `payment.fx.refresh-interval` | `6h` | How often the rates are refreshed. A failed refresh keeps the old ones. |
 | `payment.fx.max-age` | `4d` | Rates older than this are not used. The bank publishes on working days. |
+
+The names of the three permissions and where a token keeps its roles (ADR-0011):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `payment.security.role.read` | `payments:read` | The role that may read payments. |
+| `payment.security.role.create` | `payments:write` | The role that may create them. |
+| `payment.security.role.refund` | `payments:refund` | The role that may refund them. |
+| `payment.security.roles-claim` | `roles` | The claim that holds the roles: `roles` for Azure and Entra, `realm_access/roles` for Keycloak, `groups` for Okta. |
 
 The HTTP port is 8080 (`quarkus.http.port`).
 
@@ -151,7 +176,7 @@ The stack is Quarkus 3.27 (LTS), Hibernate ORM with Panache, Liquibase, Micromet
 Each one is a short ADR with the date and the reason, including what I gave up.
 
 1. [Rebuild on Quarkus and Java 21](docs/adr/0001-quarkus-and-java-21.md)
-2. [No authentication inside the service, for now](docs/adr/0002-no-authentication-in-the-service.md)
+2. [No authentication inside the service, for now](docs/adr/0002-no-authentication-in-the-service.md) (superseded by 11)
 3. [Ports and adapters, checked by ArchUnit](docs/adr/0003-ports-and-adapters.md)
 4. [Liquibase owns the schema, Hibernate only validates it](docs/adr/0004-liquibase-owns-the-schema.md)
 5. [Idempotency keys live on the payment row](docs/adr/0005-idempotency-keys-on-the-payment-row.md)
@@ -160,6 +185,7 @@ Each one is a short ADR with the date and the reason, including what I gave up.
 8. [List payments by creation time](docs/adr/0008-list-by-creation-time.md)
 9. [Cleanup of finished outbox rows](docs/adr/0009-cleanup-of-finished-outbox-rows.md)
 10. [The value of a payment in a default currency](docs/adr/0010-value-in-a-default-currency.md)
+11. [OIDC bearer tokens and three permissions](docs/adr/0011-oidc-bearer-tokens-and-permissions.md)
 
 I also ran every query through `EXPLAIN ANALYZE` on a million rows: [the query review](docs/query-review.md).
 
@@ -177,7 +203,7 @@ For the rules that matter most I reverted the fix and watched the test fail befo
 
 It is a reference, not a product. On purpose, it does not have:
 
-- Authentication. Put it behind a gateway that handles identity. Do not expose it to the internet as it is. ([ADR-0002](docs/adr/0002-no-authentication-in-the-service.md))
+- Isolation between merchants, rate limits or an IP blocklist. A token says what a client may do, not whose payments it may touch, and blocking addresses or counting requests is the gateway's job. ([ADR-0011](docs/adr/0011-oidc-bearer-tokens-and-permissions.md))
 - A real provider. The sandbox lives in memory. A real one is another adapter behind `PaymentProvider`.
 - Partial refunds, captures separate from authorisation, or charging in a currency other than the one the client asked for. The value in a default currency is a figure for reporting only ([ADR-0010](docs/adr/0010-value-in-a-default-currency.md)).
 - Reconciliation. A payment whose outbox row died after ten attempts stays `PENDING` until someone checks with the provider. There is a metric for it, not a job.

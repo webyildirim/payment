@@ -1,6 +1,6 @@
 # ADR-0002: No authentication inside the service, for now
 
-Status: accepted
+Status: superseded by ADR-0011
 Date: 2026-11-29
 
 ## Context
